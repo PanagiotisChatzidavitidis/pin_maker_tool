@@ -88,7 +88,7 @@ def _build(mode, bg, card, border, text, muted, pri, soft, acc):
         EMPTY_LINE=_mix(acc, paper, 0.35 if dark else 0.45),
         EMPTY_PLUS=_mix(acc, paper, 0.3 if dark else 0.35),
         PIN_EDGE=_mix(text, bg, 0.25), TICK=_mix(text, bg, 0.15),
-        GUIDE=_mix(acc, WHITE, 0.55) if dark else WHITE,
+        GUIDE=_mix(acc, WHITE, 0.55) if dark else WHITE, GUIDE_INK="#C0392B",
         ERR="#F08A7A" if dark else "#D95C5C",
         # crop window: colour the image fades to outside the pin, and the pin outline
         CROP_DIM=_rgb(bg), CROP_LINE=WHITE if dark else text,
@@ -110,7 +110,7 @@ _LAGOON = {
         FIELD="white", HOVER="#F3E4D2",
         # sheet preview
         PAPER="white", PAPER_EDGE="#D9C6CF", EMPTY_FILL="#FDF8FB", EMPTY_LINE="#D7B0CA",
-        EMPTY_PLUS="#CF9BBB", PIN_EDGE="#6B5666", TICK="#2C4651", GUIDE="#FFFFFF",
+        EMPTY_PLUS="#CF9BBB", PIN_EDGE="#6B5666", TICK="#2C4651", GUIDE="#FFFFFF", GUIDE_INK="#C0392B",
         ERR="#E06666",
         # crop window: colour the image fades to outside the pin, and the pin outline
         CROP_DIM=(243, 231, 218), CROP_LINE="#2C4651", CROP_HALO="#FFFFFF"),
@@ -126,7 +126,7 @@ _LAGOON = {
         FIELD="#2C3F48", HOVER="#2B3D46",
         # sheet preview
         PAPER="#223139", PAPER_EDGE="#3F5A62", EMPTY_FILL="#2B3E47", EMPTY_LINE="#587480",
-        EMPTY_PLUS="#8FB0B8", PIN_EDGE="#EADFD2", TICK="#C9BBAA", GUIDE="#FFE2C4",
+        EMPTY_PLUS="#8FB0B8", PIN_EDGE="#EADFD2", TICK="#C9BBAA", GUIDE="#FFE2C4", GUIDE_INK="#C0392B",
         ERR="#E8A15A",
         CROP_DIM=(18, 27, 32), CROP_LINE="#FFFFFF", CROP_HALO="#121B20"),
 }

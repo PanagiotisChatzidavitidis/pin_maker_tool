@@ -9,14 +9,20 @@ from tkinter import ttk
 from . import smooth, theme as T
 
 
-def make_card(parent, title, pady=(0, 10)):
-    """A bordered card with an optional title. Returns the inner frame to put widgets in."""
+def make_card(parent, title, pady=(0, 10), desc=None):
+    """A bordered card with an optional title and a muted line of description under it.
+    Returns the inner frame to put widgets in.
+    """
     outer = tk.Frame(parent, bg=T.BORDER)
     outer.pack(fill="x", pady=pady)
     inner = ttk.Frame(outer, style="Card.TFrame", padding=(14, 10))
     inner.pack(fill="both", expand=True, padx=1, pady=1)
     if title:
-        ttk.Label(inner, text=title, style="CardTitle.TLabel").pack(anchor="w", pady=(0, 6))
+        ttk.Label(inner, text=title, style="CardTitle.TLabel").pack(
+            anchor="w", pady=(0, 2 if desc else 6))
+    if desc:
+        ttk.Label(inner, text=desc, style="Muted.TLabel", wraplength=250, justify="left").pack(
+            anchor="w", pady=(0, 8))
     return inner
 
 

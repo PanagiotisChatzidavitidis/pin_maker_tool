@@ -722,13 +722,14 @@ class BadgeApp(RootBase):
 
         head = ttk.Frame(left)
         head.pack(fill="x", pady=(0, 10))
-        ttk.Label(head, text="Ozzie's Pin Studio", style="Title.TLabel").pack(side="left")
         self.btn_redo = IconButton(head, "redo", self.redo, f"Redo  ({MOD_LABEL}+Y)",
                                    on_tip=self._tip)
         self.btn_redo.pack(side="right")
         self.btn_undo = IconButton(head, "undo", self.undo, f"Undo  ({MOD_LABEL}+Z)",
                                    on_tip=self._tip)
         self.btn_undo.pack(side="right", padx=(0, 4))
+        ttk.Label(head, text="Ozzie's Pin Studio", style="Title.TLabel",
+                  font=("Georgia", 15, "bold")).pack(side="left")
         nav = self.nav_row = tk.Frame(left, bg=T.BG)
         nav.pack(fill="x", pady=(0, 14))
         self.btn_back = Btn(nav, "Menu", self.go_home, kind="soft", icon="back", bg=T.BG, height=34, width=64)
@@ -740,7 +741,7 @@ class BadgeApp(RootBase):
         Btn(nav, "Help", self.open_help, kind="soft", bg=T.BG, height=34, width=54).pack(
             side="left", expand=True, fill="x", padx=(6, 0))
 
-        f = make_card(left, "1 · Paper size")
+        f = make_card(left, "1 · Paper", desc="The sheet you will print on.")
         self.card_paper = f.master
         Dropdown(f, self.v_paper, list(PAPER_SIZES), icon="page", outer=T.CARD, fill=T.FIELD,
                  width=262, family=self.base_font[0], align="left").pack(anchor="w")
@@ -750,7 +751,7 @@ class BadgeApp(RootBase):
             ttk.Entry(self.paper_custom, textvariable=var, width=6).pack(side="left", padx=4)
         ttk.Label(self.paper_custom, text="mm", style="Muted.TLabel").pack(side="left")
 
-        f = make_card(left, "2 · Pin Configuration")
+        f = make_card(left, "2 · Pin shape & size", desc="What the finished pin looks like.")
         self.card_pin = f.master
         InfoButton(f, self.open_size_guide, tip="Ozzie's size guide", on_tip=self._tip).place(
             relx=1.0, x=0, y=-4, anchor="ne")
@@ -773,38 +774,46 @@ class BadgeApp(RootBase):
         self.pin_note = ttk.Label(f, style="Muted.TLabel", wraplength=262, justify="left")
         self.pin_note.pack(anchor="w", pady=(6, 0))
 
-        f = make_card(left, "3 · Images")
+        f = make_card(left, "3 · Pictures",
+                      desc="Click a circle to add pictures" + (" or drop files." if DND_FILES else "."))
         self.card_images = f.master
-        tip = "Click a pin to add images. Select several files to fill many pins at once."
-        if DND_FILES:
-            tip += " You can also drop image files onto the sheet."
-        ttk.Label(f, style="Muted.TLabel", justify="left", wraplength=250,
-                  text=tip).pack(anchor="w")
         r = tk.Frame(f, bg=T.CARD)
-        r.pack(fill="x", pady=(8, 0))
-        Btn(r, "Clear all", self.clear_all, kind="soft", bg=T.CARD, height=34).pack(
-            side="left", expand=True, fill="x")
+        r.pack(fill="x")
+        self.btn_clear_all = Btn(r, "Clear all", self.clear_all, kind="soft", bg=T.CARD, height=34)
+        self.btn_clear_all.pack(side="left", expand=True, fill="x")
         self.btn_select = Btn(r, "Select pins", self.toggle_select_mode, kind="soft",
                               icon="check", bg=T.CARD, height=34)
         self.btn_select.pack(side="left", expand=True, fill="x", padx=(6, 0))
-        # shown only while selecting: how many are ticked, and the delete button
+        # shown only while selecting: tick pins on the sheet, then copy, paste or delete them
         self.sel_bar = tk.Frame(f, bg=T.CARD)
-        self.sel_lbl = tk.Label(self.sel_bar, bg=T.CARD, fg=T.MUTED)
-        self.sel_lbl.pack(anchor="w", pady=(0, 6))
-        sr = tk.Frame(self.sel_bar, bg=T.CARD)
-        sr.pack(fill="x")
-        Btn(sr, "All", self.select_all_pins, kind="ghost", bg=T.CARD, height=32, width=52).pack(side="left")
-        self.btn_del_sel = Btn(sr, "Delete selected", self.delete_checked, kind="danger",
-                               icon="minus", bg=T.CARD, height=32)
-        self.btn_del_sel.pack(side="left", expand=True, fill="x", padx=(6, 0))
+        tk.Frame(self.sel_bar, bg=T.BORDER, height=1).pack(fill="x", pady=(10, 8))
+        top = tk.Frame(self.sel_bar, bg=T.CARD)
+        top.pack(fill="x")
+        self.sel_lbl = tk.Label(top, bg=T.CARD, fg=T.TEXT, font=(self.base_font[0], 10, "bold"))
+        self.sel_lbl.pack(side="left")
+        Btn(top, "None", self.select_none_pins, kind="ghost", bg=T.CARD, height=26,
+            width=50).pack(side="right")
+        Btn(top, "All", self.select_all_pins, kind="ghost", bg=T.CARD, height=26,
+            width=44).pack(side="right", padx=(0, 4))
+        cp = tk.Frame(self.sel_bar, bg=T.CARD)
+        cp.pack(fill="x", pady=(8, 0))
+        self.btn_copy_sel = Btn(cp, "Copy", self.copy_pin, kind="soft", icon="plus",
+                                bg=T.CARD, height=34, width=100)
+        self.btn_copy_sel.pack(side="left", expand=True, fill="x")
+        self.btn_paste_sel = Btn(cp, "Paste", self.paste_pin, kind="soft", icon="image",
+                                 bg=T.CARD, height=34, width=100)
+        self.btn_paste_sel.pack(side="left", expand=True, fill="x", padx=(6, 0))
+        self.btn_del_sel = Btn(self.sel_bar, "Delete selected", self.delete_checked,
+                               kind="danger", icon="minus", bg=T.CARD, height=34)
+        self.btn_del_sel.pack(fill="x", pady=(6, 0))
 
-        f = make_card(left, "Display")
+        f = make_card(left, "4 · Guides", desc="Keep faces and text inside the red line.")
         r = ttk.Frame(f, style="Card.TFrame")
         r.pack(fill="x", pady=3)
-        ttk.Label(r, text="Safe-area guide", style="Card.TLabel").pack(side="left")
+        ttk.Label(r, text="Show safe area", style="Card.TLabel").pack(side="left")
         Toggle(r, self.v_guides, bg=T.CARD).pack(side="right")
 
-        f = make_card(left, "4 · Preview & print")
+        f = make_card(left, "5 · Preview & print")
         a = self.export_row = tk.Frame(f, bg=T.CARD)
         a.pack(fill="x")
         Btn(a, "Preview pins", self.preview_many, kind="soft", icon="eye", bg=T.CARD,
@@ -1539,18 +1548,45 @@ class BadgeApp(RootBase):
             self.preview_slot(idx)
 
     def copy_pin(self):
-        """Ctrl+C: remember the pin under the mouse so Ctrl+V can paste it."""
-        idx = self._pin_target()
-        if idx is None:
+        """Ctrl+C / Copy: remember the ticked pins (or the pin under the mouse); Ctrl+V /
+        Paste puts them into empty circles.
+        """
+        if self.select_mode and self.checked:
+            idxs = sorted(i for i in self.checked if i in self.slots)
+        else:
+            t = self._pin_target()
+            idxs = [] if t is None else [t]
+        if not idxs:
             return
-        self._clip = self.slots[idx].copy()
-        self.toasts.show("Pin copied", body=f"Press {MOD_LABEL}+V to paste it into an empty spot.")
+        self._clip = [self.slots[i].copy() for i in idxs]
+        k = len(idxs)
+        self.toasts.show(f"{k} pin{'s' if k != 1 else ''} copied",
+                         body=f"Paste {'them' if k != 1 else 'it'} into empty spots with "
+                              f"{MOD_LABEL}+V or the Paste button.")
+        if self.select_mode:
+            self._update_sel_ui()
 
     def paste_pin(self):
-        """Ctrl+V: put the copied pin into the empty circle under the mouse, or the first one."""
-        if self._clip is None:
+        """Ctrl+V / Paste: fill the empty circles, in order, with the copied pins."""
+        if not self._clip:
             return
-        self._add_copy(self._clip, self.hover)
+        free = [i for i in range(self._n()) if i not in self.slots]
+        if len(self._clip) == 1 and self.hover in free:
+            free = [self.hover]                     # one pin goes where the mouse is
+        if not free:
+            self.toasts.show("No empty spot", body="Every circle on this sheet is taken.")
+            return
+        put = list(zip(free, self._clip))
+        self.close_popup()
+        self._push_undo()
+        for i, art in put:
+            self.slots[i] = art.copy()
+        self.schedule_redraw()
+        k, total = len(put), len(self._clip)
+        body = "Undo takes them back." if k == total else (
+            f"Only {k} of {total} fit: the sheet is full.")
+        self.toasts.show(f"{k} pin{'s' if k != 1 else ''} pasted", body=body,
+                         action=("Undo", self.undo))
 
     def duplicate_pin(self):
         """Ctrl+D: copy the pin under the mouse into the next empty circle."""
@@ -1580,6 +1616,7 @@ class BadgeApp(RootBase):
         """Select pins on / off. While on, a click ticks a pin instead of opening its box."""
         self.select_mode = not self.select_mode
         self.checked.clear()
+
         self.close_popup()
         self.btn_select.text = "Done" if self.select_mode else "Select pins"
         self.btn_select.kind = "accent" if self.select_mode else "soft"
@@ -1598,11 +1635,23 @@ class BadgeApp(RootBase):
         self.checked = {i for i in self.slots if i < n}
         self._selection_changed()
 
+    def select_none_pins(self):
+        """None: un-tick every pin."""
+        self.checked.clear()
+        self._selection_changed()
+
+    def _update_sel_ui(self):
+        """Counts on the selection panel: how many are ticked, what Copy / Paste / Delete do."""
+        k, c = len(self.checked), len(self._clip or ())
+        self.sel_lbl.config(text=f"{k} selected" if k else "Click pins to tick them")
+        for btn, text, on in ((self.btn_copy_sel, f"Copy ({k})" if k else "Copy", k > 0),
+                              (self.btn_paste_sel, f"Paste ({c})" if c else "Paste", c > 0),
+                              (self.btn_del_sel, f"Delete ({k})" if k else "Delete selected", k > 0)):
+            btn.text = text
+            btn.configure(state="normal" if on else "disabled")
+
     def _selection_changed(self):
-        k = len(self.checked)
-        self.sel_lbl.config(text=f"{k} pin{'s' if k != 1 else ''} ticked: click pins to tick them.")
-        self.btn_del_sel.text = f"Delete ({k})" if k else "Delete selected"
-        self.btn_del_sel._paint()
+        self._update_sel_ui()
         self.schedule_redraw()
 
     def delete_checked(self):
@@ -1694,13 +1743,8 @@ class BadgeApp(RootBase):
         L = self.layout
         W, H = L["page_w"], L["page_h"]
         if self.select_mode:                     # undo / redo / removal may have emptied ticked spots
-            live = {i for i in self.checked if i in self.slots and i < len(L["points"])}
-            if live != self.checked:
-                self.checked = live
-            k = len(live)
-            self.sel_lbl.config(text=f"{k} pin{'s' if k != 1 else ''} ticked: click pins to tick them.")
-            self.btn_del_sel.text = f"Delete ({k})" if k else "Delete selected"
-            self.btn_del_sel._paint()
+            self.checked = {i for i in self.checked if i in self.slots and i < len(L["points"])}
+            self._update_sel_ui()
         cv = self.cv
         cv.delete("all")
         self.hover = None
@@ -1750,8 +1794,10 @@ class BadgeApp(RootBase):
             cv.create_image(x, y, image=self._preview_image(art, p, s))
             self._pin_item(cv, x, y, w, outline=T.PIN_EDGE)
             if guides and face:
-                cv.create_polygon(canvas_points(p["shape"], p["fw"], p["fh"], x, y, s),
-                                  outline=T.GUIDE, dash=(3, 3), fill="")
+                gp = canvas_points(p["shape"], p["fw"], p["fh"], x, y, s)
+                # a white line under a dark dash, so the ring shows on light and dark pictures
+                cv.create_polygon(gp, outline="white", width=3, fill="")
+                cv.create_polygon(gp, outline=T.GUIDE_INK, width=2, dash=(7, 5), fill="")
             for (x1, y1, x2, y2) in ((x, y - hh / 2 - off, x, y - hh / 2 - off - tick),
                                       (x, y + hh / 2 + off, x, y + hh / 2 + off + tick),
                                       (x - w / 2 - off, y, x - w / 2 - off - tick, y),
