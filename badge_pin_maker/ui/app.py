@@ -1314,28 +1314,37 @@ class BadgeApp(RootBase):
         self._pin_item(self.cv, x, y, w,
                             outline=T.SELECT_RING, width=3, tags="selected")
 
-        frame = tk.Frame(self.cv, bg=T.POPUP_EDGE)
-        inner = ttk.Frame(frame, style="Card.TFrame", padding=(8, 8))
-        inner.pack(padx=1, pady=1)
-        # what you can do with this pin: change it, see it, or take it off the sheet
-        Btn(inner, "Edit", lambda: self._popup_action(self.modify_slot, idx), kind="accent",
-            icon="image", bg=T.CARD, width=88).pack(side="left")
-        Btn(inner, "Preview", lambda: self._popup_action(self.preview_slot, idx), kind="soft",
-            icon="eye", bg=T.CARD, width=104).pack(side="left", padx=(8, 0))
-        Btn(inner, "Duplicate", lambda: self._popup_action(self.duplicate_slot, idx), kind="soft",
-            icon="plus", bg=T.CARD, width=112).pack(side="left", padx=(8, 0))
-        Btn(inner, "Remove", lambda: self._popup_action(self.clear_slot, idx), kind="danger",
-            icon="minus", bg=T.CARD, width=100).pack(side="left", padx=(8, 0))
+        # a floating pill: soft shadow, no hard outline, flat items; Remove sits apart in red
+        frame = tk.Frame(self.cv, bg=T.CARD)
+        items = (("Edit", self.modify_slot, "accent", "image", 82),
+                 ("Preview", self.preview_slot, "tool", "eye", 100),
+                 ("Duplicate", self.duplicate_slot, "tool", "plus", 112),
+                 None,
+                 ("Remove", self.clear_slot, "toolx", "minus", 98))
+        for it in items:
+            if it is None:
+                tk.Frame(frame, bg=T.BORDER, width=1, height=22).pack(side="left", padx=(6, 6))
+                continue
+            label, fn, kind, icon, bw = it
+            Btn(frame, label, lambda fn=fn: self._popup_action(fn, idx), kind=kind, icon=icon,
+                bg=T.CARD, width=bw, height=34, pill=True).pack(
+                side="left", padx=(0 if label == "Edit" else 2, 0))
         frame.update_idletasks()
-        pw, ph = frame.winfo_reqwidth(), frame.winfo_reqheight()
+        fw, fh = frame.winfo_reqwidth(), frame.winfo_reqheight()
+        padx, pady = 8, 7
+        pw, ph = fw + 2 * padx, fh + 2 * pady
+        card, halo = smooth.floating_card(pw, ph, T.CARD, T._mix(T.CARD, T.TEXT, 0.12),
+                                          radius=ph // 2)
         cw, ch = self.cv.winfo_width(), self.cv.winfo_height()
         px = min(max(x - pw / 2, 6), max(6, cw - pw - 6))
-        py = y - w / 2 - ph - 8                    # above the circle...
+        py = y - w / 2 - ph - 10                   # above the circle...
         if py < 6:
-            py = y + w / 2 + 8                     # ...or below if there's no room
+            py = y + w / 2 + 10                    # ...or below if there's no room
         py = min(py, max(6, ch - ph - 6))
+        self._popup_img = card
         self.popup = frame
-        self.cv.create_window(px, py, anchor="nw", window=frame, tags="popup")
+        self.cv.create_image(px - halo, py - halo, anchor="nw", image=card, tags="popup")
+        self.cv.create_window(px + padx, py + pady, anchor="nw", window=frame, tags="popup")
 
     def close_popup(self):
         """Remove the popup and the selection ring, if there are any."""

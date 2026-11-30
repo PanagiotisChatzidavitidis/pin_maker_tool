@@ -300,3 +300,27 @@ def pill(w, h, fill, edge, bg, edge_w=1):
         d.rounded_rectangle([0, 0, w * k - 1, h * k - 1], radius=h * k / 2, fill=fill,
                             outline=edge, width=round(edge_w * k))
     return _make(key, w, h, bg, paint)
+
+
+def floating_card(w, h, fill, edge, radius=20, blur=9, drop=5, shadow_a=0.30):
+    """A rounded card with a soft drop shadow, as a transparent PhotoImage (for toolbars and
+    menus that float over the sheet). The picture is ``blur * 2`` bigger than ``w`` x ``h`` on
+    every side; the card sits at (``blur * 2``, ``blur * 2``) in it. Not cached.
+    """
+    from PIL import ImageFilter
+    pad = blur * 2
+    W, H = w + 2 * pad, h + 2 * pad + drop
+    k = SS
+    shadow = Image.new("L", (W * k, H * k), 0)
+    ImageDraw.Draw(shadow).rounded_rectangle(
+        [pad * k, (pad + drop) * k, (pad + w) * k, (pad + drop + h) * k], radius=radius * k, fill=255)
+    shadow = shadow.filter(ImageFilter.GaussianBlur(blur * k / 2)).resize((W, H), Image.LANCZOS)
+    out = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    out.putalpha(shadow.point(lambda v: int(v * shadow_a)))
+    card = Image.new("RGBA", (W * k, H * k), (0, 0, 0, 0))
+    ImageDraw.Draw(card).rounded_rectangle(
+        [pad * k, pad * k, (pad + w) * k - 1, (pad + h) * k - 1], radius=radius * k,
+        fill=fill, outline=edge, width=k)
+    card = card.resize((W, H), Image.LANCZOS)
+    out = Image.alpha_composite(out, card)
+    return ImageTk.PhotoImage(out), pad

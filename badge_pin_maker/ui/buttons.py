@@ -120,11 +120,14 @@ class Btn(tk.Canvas):
         "accent": ("TEAL", "TEAL_HOVER", "TEAL_DARK", "ON_PRIMARY", None),
         "ghost": ("CARD", "HOVER", "SAND", "TEXT", "BORDER"),
         "danger": ("CARD", "HOVER", "SAND", "ERR", "BORDER"),
+        "tool": ("CARD", "SAND", "SAND_PRESS", "TEXT", None),        # flat item of a toolbar
+        "toolx": ("CARD", "SAND", "SAND_PRESS", "ERR", None),        # the same, in red
     }
 
     def __init__(self, parent, text="", command=None, kind="soft", icon=None, width=None,
-                 height=None, bg=None, **kw):
+                 height=None, bg=None, pill=False, **kw):
         self.text, self.command, self.kind, self.icon = text, command, kind, icon
+        self.pill = pill                      # fully rounded ends
         self._bold = kind == "accent"
         f = tkfont.nametofont("TkDefaultFont").copy()
         f.configure(weight="bold" if self._bold else "normal")
@@ -184,6 +187,8 @@ class Btn(tk.Canvas):
             return
         fill_k, hover_k, press_k, text_k, edge_k = self.KINDS[self.kind]
         fill = getattr(T, {"normal": fill_k, "hover": hover_k, "press": press_k}[self._state])
+        if self.kind == "toolx" and self._state != "normal":   # a red tint on hover
+            fill = T._mix(T.CARD, T.ERR, 0.14 if self._state == "hover" else 0.24)
         ink = getattr(T, text_k)
         if not self._enabled:
             ink = T.MUTED
@@ -191,7 +196,7 @@ class Btn(tk.Canvas):
         if edge_k and self._state != "normal" and self._enabled:
             edge = T.TEAL
         parent_bg = self.cget("bg")
-        plate = smooth.plate(w, h, parent_bg, fill, edge, 1, radius=min(14, h / 2.6))
+        plate = smooth.plate(w, h, parent_bg, fill, edge, 1, radius=h / 2 if self.pill else min(14, h / 2.6))
         self.delete("all")
         self._imgs = [plate]
         self.create_image(0, 0, anchor="nw", image=plate)
