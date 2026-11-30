@@ -76,7 +76,7 @@ EDITOR_STEPS = [
      lambda a: a.card_pin),
     ("3 · Add your pictures",
      "Click a pin on the sheet to add a picture. Pick several files at once to fill lots "
-     "of pins in one go{drop}. Clear all empties the whole sheet, and Undo can bring it "
+     "of pins in one go{drop}. Clear all empties the whole sheet, Select pins lets you copy, paste or delete several, and Undo can bring it "
      "back.",
      lambda a: a.card_images),
     ("Your sheet",

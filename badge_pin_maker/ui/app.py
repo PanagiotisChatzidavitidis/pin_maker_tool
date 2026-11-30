@@ -741,27 +741,27 @@ class BadgeApp(RootBase):
         Btn(nav, "Help", self.open_help, kind="soft", bg=T.BG, height=34, width=54).pack(
             side="left", expand=True, fill="x", padx=(6, 0))
 
-        f = make_card(left, "1 · Paper", desc="The sheet you will print on.")
-        self.card_paper = f.master
-        Dropdown(f, self.v_paper, list(PAPER_SIZES), icon="page", outer=T.CARD, fill=T.FIELD,
-                 width=262, family=self.base_font[0], align="left").pack(anchor="w")
+        # three simple steps: choose the pin and paper, add pictures, then preview / print
+        card = make_card(left, "1 · Your pins", desc="Pick the paper, the shape and the size.")
+        self.card_pin = card.master
+        dd = dict(outer=T.CARD, fill=T.FIELD, width=262, family=self.base_font[0], align="left")
+        f = self.card_paper = tk.Frame(card, bg=T.CARD)
+        f.pack(fill="x")
+        Dropdown(f, self.v_paper, list(PAPER_SIZES), icon="page", **dd).pack(anchor="w")
         self.paper_custom = ttk.Frame(f, style="Card.TFrame")
         for lbl, var in (("W", self.v_pw), ("H", self.v_ph)):
             ttk.Label(self.paper_custom, text=lbl, style="Card.TLabel").pack(side="left")
             ttk.Entry(self.paper_custom, textvariable=var, width=6).pack(side="left", padx=4)
         ttk.Label(self.paper_custom, text="mm", style="Muted.TLabel").pack(side="left")
 
-        f = make_card(left, "2 · Pin shape & size", desc="What the finished pin looks like.")
-        self.card_pin = f.master
-        InfoButton(f, self.open_size_guide, tip="Ozzie's size guide", on_tip=self._tip).place(
+        f = tk.Frame(card, bg=T.CARD)
+        f.pack(fill="x", pady=(8, 0))
+        InfoButton(card, self.open_size_guide, tip="Ozzie's size guide", on_tip=self._tip).place(
             relx=1.0, x=0, y=-4, anchor="ne")
-        Dropdown(f, self.v_shape, SHAPES, icon="shapes", outer=T.CARD, fill=T.FIELD,
-                 width=262, family=self.base_font[0],
-                 option_icon=self._shape_icon, align="left").pack(anchor="w")
+        Dropdown(f, self.v_shape, SHAPES, icon="shapes", option_icon=self._shape_icon, **dd).pack(
+            anchor="w")
         self.size_dd = Dropdown(f, self.v_pin, list(sizes_for(self.v_shape.get())), icon="badge",
-                                outer=T.CARD, fill=T.FIELD, width=262,
-                                family=self.base_font[0], option_icon=self._size_icon,
-                                align="left")
+                                option_icon=self._size_icon, **dd)
         self.size_dd.pack(anchor="w", pady=(8, 0))
         self.pin_custom = ttk.Frame(f, style="Card.TFrame")
         self.lbl_d = ttk.Label(self.pin_custom, text="Diameter", style="Card.TLabel")
@@ -774,46 +774,19 @@ class BadgeApp(RootBase):
         self.pin_note = ttk.Label(f, style="Muted.TLabel", wraplength=262, justify="left")
         self.pin_note.pack(anchor="w", pady=(6, 0))
 
-        f = make_card(left, "3 · Pictures",
-                      desc="Click a circle to add pictures" + (" or drop files." if DND_FILES else "."))
+        f = make_card(left, "2 · Pictures",
+                      desc="Click a circle on the sheet to add pictures" + (
+                          " or drop files." if DND_FILES else "."))
         self.card_images = f.master
         r = tk.Frame(f, bg=T.CARD)
         r.pack(fill="x")
-        self.btn_clear_all = Btn(r, "Clear all", self.clear_all, kind="soft", bg=T.CARD, height=34)
-        self.btn_clear_all.pack(side="left", expand=True, fill="x")
         self.btn_select = Btn(r, "Select pins", self.toggle_select_mode, kind="soft",
                               icon="check", bg=T.CARD, height=34)
-        self.btn_select.pack(side="left", expand=True, fill="x", padx=(6, 0))
-        # shown only while selecting: tick pins on the sheet, then copy, paste or delete them
-        self.sel_bar = tk.Frame(f, bg=T.CARD)
-        tk.Frame(self.sel_bar, bg=T.BORDER, height=1).pack(fill="x", pady=(10, 8))
-        top = tk.Frame(self.sel_bar, bg=T.CARD)
-        top.pack(fill="x")
-        self.sel_lbl = tk.Label(top, bg=T.CARD, fg=T.TEXT, font=(self.base_font[0], 10, "bold"))
-        self.sel_lbl.pack(side="left")
-        Btn(top, "None", self.select_none_pins, kind="ghost", bg=T.CARD, height=26,
-            width=50).pack(side="right")
-        Btn(top, "All", self.select_all_pins, kind="ghost", bg=T.CARD, height=26,
-            width=44).pack(side="right", padx=(0, 4))
-        cp = tk.Frame(self.sel_bar, bg=T.CARD)
-        cp.pack(fill="x", pady=(8, 0))
-        self.btn_copy_sel = Btn(cp, "Copy", self.copy_pin, kind="soft", icon="plus",
-                                bg=T.CARD, height=34, width=100)
-        self.btn_copy_sel.pack(side="left", expand=True, fill="x")
-        self.btn_paste_sel = Btn(cp, "Paste", self.paste_pin, kind="soft", icon="image",
-                                 bg=T.CARD, height=34, width=100)
-        self.btn_paste_sel.pack(side="left", expand=True, fill="x", padx=(6, 0))
-        self.btn_del_sel = Btn(self.sel_bar, "Delete selected", self.delete_checked,
-                               kind="danger", icon="minus", bg=T.CARD, height=34)
-        self.btn_del_sel.pack(fill="x", pady=(6, 0))
+        self.btn_select.pack(side="left", expand=True, fill="x")
+        self.btn_clear_all = Btn(r, "Clear all", self.clear_all, kind="soft", bg=T.CARD, height=34)
+        self.btn_clear_all.pack(side="left", expand=True, fill="x", padx=(6, 0))
 
-        f = make_card(left, "4 · Guides", desc="Keep faces and text inside the red line.")
-        r = ttk.Frame(f, style="Card.TFrame")
-        r.pack(fill="x", pady=3)
-        ttk.Label(r, text="Show safe area", style="Card.TLabel").pack(side="left")
-        Toggle(r, self.v_guides, bg=T.CARD).pack(side="right")
-
-        f = make_card(left, "5 · Preview & print")
+        f = make_card(left, "3 · Preview & print")
         a = self.export_row = tk.Frame(f, bg=T.CARD)
         a.pack(fill="x")
         Btn(a, "Preview pins", self.preview_many, kind="soft", icon="eye", bg=T.CARD,
@@ -837,6 +810,7 @@ class BadgeApp(RootBase):
         for c, tile in enumerate((self.t_sheet, self.t_pins, self.t_filled)):
             tile.grid(row=0, column=c, sticky="nsew", padx=(0 if c == 0 else 8, 0))
 
+        self._build_select_bar(right)
         self._build_zoom_bar(right)
         self.cv = tk.Canvas(right, bg=T.BLUSH, highlightthickness=0)
         self.cv.pack(fill="both", expand=True, pady=(10, 0))
@@ -1622,7 +1596,7 @@ class BadgeApp(RootBase):
         self.btn_select.kind = "accent" if self.select_mode else "soft"
         self.btn_select._paint()
         if self.select_mode:
-            self.sel_bar.pack(fill="x", pady=(8, 0))
+            self.sel_bar.pack(fill="x", pady=(10, 0), after=self.stat_row)
         else:
             self.sel_bar.pack_forget()
         self._selection_changed()
@@ -1643,10 +1617,10 @@ class BadgeApp(RootBase):
     def _update_sel_ui(self):
         """Counts on the selection panel: how many are ticked, what Copy / Paste / Delete do."""
         k, c = len(self.checked), len(self._clip or ())
-        self.sel_lbl.config(text=f"{k} selected" if k else "Click pins to tick them")
+        self.sel_lbl.config(text=f"{k} selected" if k else "Click pins to select them")
         for btn, text, on in ((self.btn_copy_sel, f"Copy ({k})" if k else "Copy", k > 0),
                               (self.btn_paste_sel, f"Paste ({c})" if c else "Paste", c > 0),
-                              (self.btn_del_sel, f"Delete ({k})" if k else "Delete selected", k > 0)):
+                              (self.btn_del_sel, f"Delete ({k})" if k else "Delete", k > 0)):
             btn.text = text
             btn.configure(state="normal" if on else "disabled")
 
@@ -1980,6 +1954,34 @@ class BadgeApp(RootBase):
     # ---- zoom bar and zoom HUD ------------------------------------------------
     HUD_HOLD, HUD_FADE = 0.75, 0.35          # seconds the zoom HUD stays, then fades
 
+    def _build_select_bar(self, parent):
+        """The bar above the sheet while ticking pins: a count, All / None, then Copy, Paste,
+        Delete and Done. Hidden until Select pins is pressed.
+        """
+        edge = self.sel_bar = tk.Frame(parent, bg=T.BORDER)
+        bar = tk.Frame(edge, bg=T.CARD)
+        bar.pack(fill="x", padx=1, pady=1)
+        row = tk.Frame(bar, bg=T.CARD)
+        row.pack(fill="x", padx=10, pady=8)
+        self.sel_lbl = tk.Label(row, bg=T.CARD, fg=T.TEXT, font=(self.base_font[0], 10, "bold"))
+        self.sel_lbl.pack(side="left", padx=(4, 10))
+        Btn(row, "All", self.select_all_pins, kind="tool", bg=T.CARD, height=32, width=46,
+            pill=True).pack(side="left")
+        Btn(row, "None", self.select_none_pins, kind="tool", bg=T.CARD, height=32, width=56,
+            pill=True).pack(side="left", padx=(2, 0))
+        Btn(row, "Done", self.toggle_select_mode, kind="accent", icon="check", bg=T.CARD,
+            height=32, width=84, pill=True).pack(side="right")
+        self.btn_del_sel = Btn(row, "Delete", self.delete_checked, kind="toolx", icon="minus",
+                               bg=T.CARD, height=32, width=104, pill=True)
+        self.btn_del_sel.pack(side="right", padx=(0, 6))
+        tk.Frame(row, bg=T.BORDER, width=1, height=20).pack(side="right", padx=8)
+        self.btn_paste_sel = Btn(row, "Paste", self.paste_pin, kind="tool", icon="image",
+                                 bg=T.CARD, height=32, width=96, pill=True)
+        self.btn_paste_sel.pack(side="right")
+        self.btn_copy_sel = Btn(row, "Copy", self.copy_pin, kind="tool", icon="plus", bg=T.CARD,
+                                height=32, width=88, pill=True)
+        self.btn_copy_sel.pack(side="right", padx=(0, 2))
+
     def _build_zoom_bar(self, parent):
         """The strip under the sheet: a hint on the left; on the right  -  [slider] +  100%  Fit.
         The slider works on a log scale, so every step feels the same size.
@@ -1987,8 +1989,11 @@ class BadgeApp(RootBase):
         bar = self.zoom_row = tk.Frame(parent, bg=T.BG)
         bar.pack(side="bottom", fill="x", pady=(8, 0))
         fam = self.base_font[0]
-        tk.Label(bar, text=f"{MOD_LABEL} + scroll to zoom   ·   {MOD_LABEL} + drag or Space + "
-                           "drag to move", bg=T.BG, fg=T.MUTED, font=(fam, 9)).pack(side="left")
+        Toggle(bar, self.v_guides, bg=T.BG).pack(side="left")
+        tk.Label(bar, text="Safe area", bg=T.BG, fg=T.TEXT, font=(fam, 10)).pack(
+            side="left", padx=(6, 18))
+        tk.Label(bar, text=f"{MOD_LABEL} + scroll to zoom   ·   Space + drag to move", bg=T.BG,
+                 fg=T.MUTED, font=(fam, 9)).pack(side="left")
 
         def step_btn(text, cmd):
             lbl = tk.Label(bar, text=text, bg=T.BG, fg=T.TEAL, cursor="hand2", width=2,
