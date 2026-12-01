@@ -24,7 +24,7 @@ from .ring_card import FilterCard, RingCard
 from .ring_studio import RingStudio
 from .tabs import PillTabs
 from .tiles import ScrollPage
-from .widgets import FlatSlider
+from .widgets import FlatSlider, Segmented
 
 
 _KEEP = object()        # "leave the current style alone"
@@ -158,23 +158,27 @@ class CropDialog(tk.Toplevel):
             crow = tk.Frame(act, bg=T.CARD)
             crow.pack(fill="x", pady=(0, 12))
             ttk.Label(crow, text="Copies", style="Card.TLabel").pack(side="left")
-            ttk.Spinbox(crow, from_=1, to=max_copies, textvariable=self.v_copies,
-                        width=5).pack(side="left", padx=8)
+            step = lambda d: self.v_copies.set(max(1, min(max_copies, self._copies() + d)))
+            Btn(crow, icon="minus", command=lambda: step(-1), height=30, width=30).pack(
+                side="left", padx=(10, 0))
+            ttk.Label(crow, textvariable=self.v_copies, style="Value.TLabel", width=3,
+                      anchor="center").pack(side="left")
+            Btn(crow, icon="plus", command=lambda: step(1), height=30, width=30).pack(side="left")
             ttk.Label(crow, text=f"of {max_copies} free spot{'s' if max_copies != 1 else ''}",
-                      style="Muted.TLabel").pack(side="left")
+                      style="Muted.TLabel").pack(side="left", padx=10)
         brow = tk.Frame(act, bg=T.CARD)
         brow.pack(fill="x")
         if batch and batch[1] > 1:
-            Btn(brow, "Stop", self.on_stop, height=42).pack(side="left")
-            Btn(brow, "Skip", self.destroy, height=42).pack(side="left", padx=(6, 0))
+            Btn(brow, "Stop", self.on_stop, kind="ghost", height=42).pack(side="left")
+            Btn(brow, "Skip image", self.destroy, kind="ghost", height=42).pack(side="left")
         else:
-            Btn(brow, "Cancel", self.destroy, height=42).pack(side="left")
+            Btn(brow, "Cancel", self.destroy, kind="ghost", height=42).pack(side="left")
         self.btn_ok = Btn(brow, "Next: Filter ›", self._primary, kind="accent", height=42)
         self.btn_ok.pack(side="right", fill="x", expand=True, padx=(10, 0))
         # Filter and Ring are optional, but they must not be skipped by accident: the main
         # button walks Frame, Filter, Ring; "Finish now" is the deliberate way to skip them
-        self.btn_now = Btn(brow, "Finish now", self.on_ok, kind="ghost", height=42)
-        self.btn_now.pack(side="right")
+        self.btn_now = Btn(brow, "Finish now", self.on_ok, kind="soft", height=42)
+        self.btn_now.pack(side="right", padx=(0, 0))
 
         pages = tk.Frame(panel, bg=T.CARD)
         pages.pack(side="top", fill="both", expand=True)
@@ -203,29 +207,23 @@ class CropDialog(tk.Toplevel):
                    snap_tol=3).grid(row=0, column=1, sticky="ew", padx=10)
         Btn(rr, "90°", lambda: self.rotate_by(90), icon="rot_r", width=78
             ).grid(row=0, column=2)
-        self._section(f, "Quick fixes")
-        grid = tk.Frame(f, bg=T.CARD)
-        grid.pack(fill="x", padx=18)
-        grid.columnconfigure((0, 1), weight=1, uniform="quick")
-        # "Fit" only differs from "Fill" when the picture is not the pin's shape; if they would
-        # do the same thing it is greyed out instead of pretending to be a second choice
-        self.btn_fit = Btn(grid, "Fit", self.fit, icon="fit")
-        same = self.fit_zoom >= 0.97
-        if same:
-            self.btn_fit.configure(state="disabled")
-        for n, (w, span) in enumerate((
-                (Btn(grid, "Fill", self.fill, icon="fill"), 1), (self.btn_fit, 1),
-                (Btn(grid, "Centre", self.centre, icon="centre"), 1),
-                (Btn(grid, "Flip", self.flip_h, icon="flip"), 1),
-                (Btn(grid, "Reset all", self.reset, icon="reset"), 2))):
-            w.grid(row=n // 2, column=n % 2 if span == 1 else 0, columnspan=span,
-                   sticky="ew", padx=3, pady=3)
-        self.fit_note = tk.Label(
-            f, text="Fit is off: your picture already matches the pin's shape, so Fill shows all of it."
-            if same else "Fill covers the pin. Fit shows the whole picture inside it.",
-            bg=T.CARD, fg=T.MUTED, font=("TkDefaultFont", 8), wraplength=self.SIDE_W - 50,
-            justify="left")
-        self.fit_note.pack(anchor="w", padx=18, pady=(4, 0))
+        self._section(f, "Picture")
+        pic = tk.Frame(f, bg=T.CARD)
+        pic.pack(fill="x", padx=18)
+        # "Fill the pin" and "Show whole picture" are only both real choices when the picture is
+        # not already the pin's shape; otherwise there is nothing to choose, so nothing is shown
+        self.v_view = tk.StringVar(value="fill")
+        if self.fit_zoom < 0.97:
+            Segmented(pic, self.v_view, [("fill", "Fill the pin"), ("fit", "Show whole picture")],
+                      command=lambda: self.fit() if self.v_view.get() == "fit" else self.fill(),
+                      bg=T.CARD).pack(fill="x", pady=(0, 8))
+        acts = tk.Frame(pic, bg=T.CARD)
+        acts.pack(fill="x")
+        acts.columnconfigure((0, 1), weight=1, uniform="acts")
+        Btn(acts, "Mirror", self.flip_h, icon="flip", height=36).grid(
+            row=0, column=0, sticky="ew", padx=(0, 4))
+        Btn(acts, "Reset view", self.reset, icon="reset", height=36).grid(
+            row=0, column=1, sticky="ew", padx=(4, 0))
         self._section(f, "Make it yours  ·  optional")
         self.filter_card = FilterCard(f, self, on_open=lambda: self._open_tab("filter"))
         self.filter_card.pack(fill="x", padx=18)
@@ -365,6 +363,13 @@ class CropDialog(tk.Toplevel):
         """A glowing dot on the Filter / Ring tabs while those are in use."""
         for name, on in (("filter", self.f_name is not None), ("ring", bool(self.v_ring.get()))):
             self.tabs.set_badge(name, on)
+
+    def _copies(self):
+        """The number of copies asked for (1 if the field holds nonsense)."""
+        try:
+            return int(self.v_copies.get())
+        except (ValueError, tk.TclError):
+            return 1
 
     def _primary(self):
         """The main button: on to the next page (Frame, Filter, Ring), then finish."""
@@ -722,6 +727,9 @@ class CropDialog(tk.Toplevel):
         """
         zoom, angle = self.zoom, self.v_angle.get()
         self.zoom_lbl.config(text=f"{zoom * 100:.0f}%")
+        if hasattr(self, "v_view"):          # which of Fill / Show whole picture is true now
+            self.v_view.set("fit" if self.fit_zoom < 0.97 and abs(zoom - self.fit_zoom) < 0.03
+                            else "fill" if abs(zoom - 1.0) < 0.03 else "")
         self.angle_lbl.config(text=f"{angle:.0f}°")
 
         ppi = ppi_for(self.src.full.size, zoom, self.d, self.aspect)
