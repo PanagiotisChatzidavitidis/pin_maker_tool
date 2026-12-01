@@ -44,7 +44,7 @@ class CropDialog(tk.Toplevel):
     FILL = 0.84                  # how much of the picture area's short side the pin takes up
     FOLD_A, OUT_A = 97, 196      # how strongly (0-255) the fold ring / outside is dimmed
     WHEEL_STEP = 1.12            # zoom factor of one wheel notch or + / - press
-    SIDE_W = 400                 # width of the side panel
+    SIDE_W = 480                 # width of the side panel
     FIN_W, FIN_H, FIN_PIN = 168, 208, 124    # the floating "Final pin" card
     CORNER = 26                              # rounded corners of the picture stage
     last_ring = None

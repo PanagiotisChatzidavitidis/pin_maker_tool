@@ -5,7 +5,9 @@
 import tkinter as tk
 from tkinter import ttk
 
-from PIL import ImageTk
+import math
+
+from PIL import ImageDraw, ImageTk
 
 from .. import ring as ring_mod
 from . import theme as T
@@ -50,6 +52,158 @@ class Tiles(tk.Frame):
     def _hover(self, ident, inside):
         if ident != self._current:
             self._cells[ident][0].config(highlightbackground=T.BORDER if inside else T.CARD)
+
+
+class Chips(tk.Frame):
+    """A row of small pill buttons (wrapping onto more rows when it must) to pick one category.
+    ``on_change(name)`` runs when another one is chosen.
+    """
+
+    def __init__(self, parent, names, on_change, current=None):
+        super().__init__(parent, bg=T.CARD)
+        self.on_change, self.cur, self._flow_w = on_change, current or names[0], 0
+        self._chips = {}
+        for n in names:
+            lbl = tk.Label(self, text=n, padx=11, pady=3, cursor="hand2",
+                           font=("TkDefaultFont", 9))
+            lbl.bind("<Button-1>", lambda e, n=n: self.choose(n))
+            self._chips[n] = lbl
+        self._paint()
+        self.configure(height=28)
+        self.bind("<Configure>", self._flow)
+
+    def _paint(self):
+        for n, lbl in self._chips.items():
+            on = n == self.cur
+            lbl.config(bg=T.TEAL if on else T.SAND, fg="white" if on else T.TEXT)
+
+    def _flow(self, e=None):
+        """Lay the pills out in rows that fit the width (placed by hand, so rows stay left)."""
+        width = self.winfo_width()
+        if width <= 1 or width == self._flow_w:
+            return
+        self._flow_w = width
+        x = y = 0
+        rh = 0
+        for lbl in self._chips.values():
+            w, h = lbl.winfo_reqwidth(), lbl.winfo_reqheight()
+            if x and x + w > width:
+                x, y = 0, y + rh + 6
+            lbl.place(x=x, y=y)
+            x += w + 6
+            rh = h
+        self.configure(height=y + rh)
+
+    def choose(self, name, notify=True):
+        if name == self.cur:
+            return
+        self.cur = name
+        self._paint()
+        if notify:
+            self.on_change(name)
+
+
+class Gallery(tk.Frame):
+    """Every choice in one grid, with category pills on top that only filter what shows.
+    ``items`` is [(ident, label, category)]; a category of None is always shown. The current
+    choice is marked, and recommended choices carry a star.
+    """
+
+    def __init__(self, parent, items, cols, thumb, on_pick, categories, reveal=None):
+        super().__init__(parent, bg=T.CARD)
+        self.on_pick, self.thumb, self.cols, self.reveal = on_pick, thumb, cols, reveal
+        self._items = list(items)
+        self._cells, self._imgs, self._caps, self._labels, self._raw = {}, {}, {}, {}, {}
+        self._cat_of = {i: c for i, _l, c in self._items}
+        self._current, self._stars, self.cat = None, set(), "All"
+        self.chips = Chips(self, ["All", *categories], self._set_cat)
+        self.chips.pack(fill="x", padx=18, pady=(0, 4))
+        self.box = tk.Frame(self, bg=T.CARD)
+        self.box.pack(anchor="w", padx=12)
+        for ident, label, _cat in self._items:
+            cell = tk.Frame(self.box, bg=T.CARD, highlightthickness=2, highlightbackground=T.CARD,
+                            width=thumb + 16, height=thumb + 34, cursor="hand2")
+            cell.pack_propagate(False)
+            pic = tk.Label(cell, bg=T.CARD, bd=0, width=thumb, height=thumb)
+            pic.pack(pady=(4, 0))
+            cap = tk.Label(cell, text=label, bg=T.CARD, fg=T.TEXT, cursor="hand2",
+                           font=("TkDefaultFont", 9))
+            cap.pack(pady=(2, 2))
+            for w in (cell, pic, cap):
+                w.bind("<Button-1>", lambda e, i=ident: self.on_pick(i))
+                w.bind("<Enter>", lambda e, i=ident: self._hover(i, True))
+                w.bind("<Leave>", lambda e, i=ident: self._hover(i, False))
+            self._cells[ident], self._caps[ident], self._labels[ident] = cell, cap, pic
+        self._layout()
+
+    def _visible(self, ident):
+        c = self._cat_of[ident]
+        return c is None or self.cat == "All" or c == self.cat
+
+    def _layout(self):
+        for cell in self._cells.values():
+            cell.grid_forget()
+        n = 0
+        for ident, _l, _c in self._items:
+            if self._visible(ident):
+                self._cells[ident].grid(row=n // self.cols, column=n % self.cols, padx=3, pady=3)
+                n += 1
+
+    def _set_cat(self, name):
+        self.cat = name
+        self._layout()
+
+    def set_image(self, ident, img):
+        self._raw[ident] = img
+        self._render(ident)
+
+    def _render(self, ident):
+        """Show a preview; a recommended choice gets a little star in its corner."""
+        img = self._raw.get(ident)
+        if img is None:
+            return
+        if ident in self._stars:
+            img = img.convert("RGB")
+            d = ImageDraw.Draw(img)
+            r, cx, cy = max(8, self.thumb // 7), self.thumb - self.thumb // 6, self.thumb // 6
+            pts = []
+            for k in range(10):
+                a = -math.pi / 2 + k * math.pi / 5
+                rr = r if k % 2 == 0 else r * 0.45
+                pts.append((cx + rr * math.cos(a), cy + rr * math.sin(a)))
+            d.ellipse([cx - r - 3, cy - r - 3, cx + r + 3, cy + r + 3], fill=(255, 255, 255))
+            d.polygon(pts, fill=T._rgb(T.TEAL))
+        ph = ImageTk.PhotoImage(img)
+        self._imgs[ident] = ph
+        self._labels[ident].config(image=ph, width=self.thumb, height=self.thumb)
+
+    def set_stars(self, idents):
+        """Mark the recommended choices with a star on their preview."""
+        self._stars = set(idents)
+        for ident, _l, _c in self._items:
+            self._caps[ident].config(fg=T.TEAL if ident in self._stars else T.TEXT)
+            self._render(ident)
+
+    def select(self, ident, reveal=True):
+        """Mark ``ident`` as the current choice (None = none). A choice that the category pill
+        is hiding switches the list back to All; the list scrolls to it.
+        """
+        changed = ident != self._current
+        self._current = ident
+        for i, cell in self._cells.items():
+            cell.config(highlightbackground=T.TEAL if i == ident else T.CARD)
+        if ident is None or not changed:
+            return
+        if not self._visible(ident):
+            self.chips.choose("All", notify=False)
+            self.cat = "All"
+            self._layout()
+        if reveal and self.reveal:
+            self.after_idle(lambda: self.reveal(self._cells[ident]))
+
+    def _hover(self, ident, inside):
+        if ident != self._current:
+            self._cells[ident].config(highlightbackground=T.BORDER if inside else T.CARD)
 
 
 class Swatches(tk.Frame):
@@ -138,6 +292,21 @@ class ScrollPage(tk.Frame):
             self.sb.pack_forget()
             self._bar = False
             self.cv.yview_moveto(0)
+
+    def reveal(self, widget):
+        """Scroll just enough to bring ``widget`` into view (centred if it was out of sight)."""
+        try:
+            self.update_idletasks()
+            total, view = self.inner.winfo_height(), self.cv.winfo_height()
+            if total <= view:
+                return
+            y = widget.winfo_rooty() - self.inner.winfo_rooty()
+            h = widget.winfo_height()
+            top = self.cv.canvasy(0)
+            if y < top + 4 or y + h > top + view - 4:
+                self.cv.yview_moveto(max(0.0, (y + h / 2 - view / 2) / total))
+        except tk.TclError:
+            pass
 
     def bind_wheel(self, widget=None):
         widget = widget or self.inner

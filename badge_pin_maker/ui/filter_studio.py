@@ -1,10 +1,11 @@
 """The Filter page of the crop window's side panel.
 
-A filter is optional. At the top: the on / off card and, once a filter is on, its intensity
-and a "hold to compare" button that shows the untouched picture while pressed. Below: looks
-chosen for this picture, then every look in groups. Every tile is a live preview on the pin's
-own picture at the strength it would get. The panel only edits the crop window's filter state
-(``dlg.filter_set`` / ``dlg.filter_change``).
+A filter is optional. At the top: the on / off card. Then one strip of the looks that suit this
+picture, and below it every look in a single grid (category pills only filter what shows; the
+recommended ones carry a star, and the one in use is marked in both places). Once a filter is on,
+its intensity and a "hold to compare" button stay pinned at the bottom. Every tile is a live
+preview on the pin's own picture at the strength it would get. The panel only edits the crop
+window's filter state (``dlg.filter_set`` / ``dlg.filter_change``).
 """
 
 import tkinter as tk
@@ -14,10 +15,10 @@ from .. import filters as filters_mod
 from . import theme as T
 from .buttons import Btn
 from .ring_card import FilterCard
-from .tiles import ScrollPage, Tiles
+from .tiles import Gallery, ScrollPage, Tiles
 from .widgets import FlatSlider
 
-BIG, SMALL = 68, 64      # preview sizes in pixels
+BIG, SMALL = 84, 76      # preview sizes in pixels: the strip, the grid
 
 
 class FilterStudio(tk.Frame):
@@ -52,29 +53,23 @@ class FilterStudio(tk.Frame):
         self.page = ScrollPage(self)
         self.page.pack(side="top", fill="both", expand=True)
         body = self.page.inner
-        self.tiles = {}                      # section -> Tiles
 
-        def section(title, hint=None):
-            tk.Label(body, text=title.upper(), bg=T.CARD, fg=T.MUTED,
-                     font=("TkDefaultFont", 8, "bold")).pack(anchor="w", padx=18, pady=(18, 2))
-            if hint:
-                tk.Label(body, text=hint, bg=T.CARD, fg=T.MUTED, font=("TkDefaultFont", 8),
-                         wraplength=340, justify="left").pack(anchor="w", padx=18, pady=(0, 4))
-            else:
-                tk.Frame(body, bg=T.CARD, height=4).pack()
-
-        section("Made for your picture", "Picked from its light and colour.")
+        tk.Label(body, text="BEST FOR YOUR PICTURE", bg=T.CARD, fg=T.MUTED,
+                 font=("TkDefaultFont", 8, "bold")).pack(anchor="w", padx=18, pady=(16, 6))
         self.picks = None                    # built once the picture is there
         self.picks_box = tk.Frame(body, bg=T.CARD)
         self.picks_box.pack(anchor="w", padx=12)
-        for group in filters_mod.GROUPS:
-            section(group)
-            t = Tiles(body, filters_mod.in_group(group), 4, SMALL, self._pick)
-            t.pack(anchor="w", padx=12)
-            self.tiles[group] = t
+
+        tk.Label(body, text="ALL LOOKS", bg=T.CARD, fg=T.MUTED,
+                 font=("TkDefaultFont", 8, "bold")).pack(anchor="w", padx=18, pady=(18, 6))
+        items = [("_none", "Original", None)] + [
+            (n, label, g) for g in filters_mod.GROUPS for n, label in filters_mod.in_group(g)]
+        self.gallery = Gallery(body, items, 4, SMALL, self._pick, list(filters_mod.GROUPS),
+                               reveal=self.page.reveal)
+        self.gallery.pack(fill="x")
         tk.Label(body, text="Every look keeps shadows and highlights inside what paper can "
                             "hold. Screens glow, paper does not: Pop adds a little back.",
-                 bg=T.CARD, fg=T.MUTED, font=("TkDefaultFont", 8), wraplength=340,
+                 bg=T.CARD, fg=T.MUTED, font=("TkDefaultFont", 8), wraplength=400,
                  justify="left").pack(anchor="w", padx=18, pady=(18, 24))
         self.page.bind_wheel()
 
@@ -99,7 +94,7 @@ class FilterStudio(tk.Frame):
         if (f is not None) != self._shown:
             self._shown = f is not None
             if f is not None:
-                self.bar.pack(side="top", fill="x", padx=18, pady=(8, 4), after=self.card)
+                self.bar.pack(side="bottom", fill="x", padx=18, pady=(8, 12), before=self.page)
             else:
                 self.bar.pack_forget()
         if f is not None:
@@ -107,8 +102,7 @@ class FilterStudio(tk.Frame):
                 d.v_f_amount.set(f.amount)
             self.pct.config(text=f"{round(f.amount * 100)}%")
         name = f.name if f else "_none"
-        for t in self.tiles.values():
-            t.select(name)
+        self.gallery.select(name)
         if self.picks:
             self.picks.select(name)
         self.soon()
@@ -135,6 +129,7 @@ class FilterStudio(tk.Frame):
             self.picks.pack()
             self.page.bind_wheel(self.picks_box)
             self.picks.select(d.f_name or "_none")
+            self.gallery.set_stars({n for n, _a in recs})
         vk = (round(d.cx, 3), round(d.cy, 3), round(d.zoom, 3), round(d.v_angle.get()),
               d.flipped, d.f_amount if d._f_touched else None)
         if self._tkeys.get("all") == vk:
@@ -145,6 +140,6 @@ class FilterStudio(tk.Frame):
                 self.picks.set_image(n, d.thumb(filters_mod.apply(
                     src, (n, d.amount_for(n))), BIG))
             self.picks.set_image("_none", d.thumb(src, BIG))
-        for group, t in self.tiles.items():
-            for n, _label in filters_mod.in_group(group):
-                t.set_image(n, d.thumb(filters_mod.apply(src, (n, d.amount_for(n))), SMALL))
+        self.gallery.set_image("_none", d.thumb(src, SMALL))
+        for n in filters_mod.NAMES:
+            self.gallery.set_image(n, d.thumb(filters_mod.apply(src, (n, d.amount_for(n))), SMALL))

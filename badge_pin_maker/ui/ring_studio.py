@@ -1,8 +1,10 @@
 """The Ring page of the crop window's side panel.
 
-Top to bottom: the ring switch, rings recommended for this very picture (live previews, one tap),
-the eight print-ready styles, colours (taken from the picture, plus classics and foils), thickness
-and, for your own pattern, the image. Everything shows live on the pin beside it. The panel only
+Top to bottom: the ring switch, one strip of rings recommended for this very picture (live
+previews, one tap), all the print-ready styles in one grid (category pills only filter it; the
+recommended ones carry a star and the one in use is marked), colours (taken from the picture,
+plus classics and foils), thickness and, for your own pattern, the image. Everything is always
+shown; choosing anything switches the ring on. Everything shows live on the pin beside it. The panel only
 edits the crop window's ring state (``dlg.ring_change`` / ``dlg.apply_pick``).
 """
 
@@ -17,12 +19,15 @@ from . import theme as T
 from .buttons import Btn
 from .ring_card import RingCard
 from .ring_picker import RingPicker
+from .tiles import Gallery, ScrollPage
 from .tiles import Swatches as _Swatches
 from .tiles import Tiles as _Tiles
 from .widgets import FlatSlider, Segmented
 
-PICK_THUMB = 88         # a recommendation's preview, in pixels
-STYLE_THUMB = 66        # a style's preview
+PICK_THUMB = 84         # a recommendation's preview, in pixels
+STYLE_THUMB = 76        # a style's preview
+STYLE_CATS = {"solid": "Plain", "duo": "Plain", "double": "Plain", "gradient": "Fancy",
+              "dots": "Fancy", "stitch": "Fancy", "foil": "Special", "pattern": "Special"}
 
 
 class RingStudio(tk.Frame):
@@ -41,30 +46,21 @@ class RingStudio(tk.Frame):
         self.card = RingCard(self, dlg)
         self.card.pack(side="top", fill="x", padx=18, pady=(10, 2))
 
-        body = tk.Frame(self, bg=T.CARD)
-        body.pack(side="top", fill="both", expand=True)
-        self.cv = tk.Canvas(body, bg=T.CARD, highlightthickness=0)
-        sb = ttk.Scrollbar(body, orient="vertical", command=self.cv.yview)
-        self.cv.configure(yscrollcommand=sb.set)
-        sb.pack(side="right", fill="y")
-        self.cv.pack(side="left", fill="both", expand=True)
-        self.inner = tk.Frame(self.cv, bg=T.CARD)
-        self._win = self.cv.create_window(0, 0, anchor="nw", window=self.inner)
-        self.inner.bind("<Configure>", lambda e: self.cv.configure(
-            scrollregion=self.cv.bbox("all")))
-        self.cv.bind("<Configure>", lambda e: self.cv.itemconfigure(self._win, width=e.width))
+        self.page = ScrollPage(self)
+        self.page.pack(side="top", fill="both", expand=True)
+        self.cv, self.inner = self.page.cv, self.page.inner
 
         # ---- sections (packed in order by _relayout)
-        self.s_picks = self._section("Made for your picture",
-                                     "Tap one. Every pick is print-tested.")
+        self.s_picks = self._section("Best for your picture")
         self.picks_box = tk.Frame(self.s_picks, bg=T.CARD)
         self.picks_box.pack(anchor="w", padx=12)
         self.picks_tiles = None
 
-        self.s_style = self._section("Style")
-        self.style_tiles = _Tiles(self.s_style, list(ring_mod.STYLES), 4, STYLE_THUMB,
-                                  self._style)
-        self.style_tiles.pack(anchor="w", padx=12)
+        self.s_style = self._section("All styles")
+        self.gallery = Gallery(self.s_style, [(i, n, STYLE_CATS[i]) for i, n in ring_mod.STYLES],
+                               4, STYLE_THUMB, self._style, ["Plain", "Fancy", "Special"],
+                               reveal=self.page.reveal)
+        self.gallery.pack(fill="x")
 
         self.s_colour = self._section("Colour")
         self.target_seg = Segmented(self.s_colour, self.target,
@@ -159,12 +155,11 @@ class RingStudio(tk.Frame):
         for s in (self.s_picks, self.s_style, self.s_colour, self.s_thick, self.s_pat):
             s.pack_forget()
         self.s_picks.pack(fill="x")
-        if on:
-            self.s_style.pack(fill="x")
-            if style == "pattern":
-                self.s_pat.pack(fill="x")
-            self.s_colour.pack(fill="x")
-            self.s_thick.pack(fill="x")
+        self.s_style.pack(fill="x")             # everything is shown, on or off
+        if style == "pattern":
+            self.s_pat.pack(fill="x")
+        self.s_colour.pack(fill="x")
+        self.s_thick.pack(fill="x")
         if two:
             self.target_seg.pack(fill="x", padx=18, before=self.swatches)
         else:
@@ -269,10 +264,10 @@ class RingStudio(tk.Frame):
         pres = ring_mod.presets(d.pin["fw"], d.pin["fh"], d.ring_style)
         near = [i for i, p in enumerate(pres) if abs(p - mm) < 0.06]
         self.preset.set(str(near[0]) if near else "")
-        if d.v_ring.get():
-            self.style_tiles.select(d.ring_style if d.ring_style != "pattern" or d.ring_image
-                                    else None)
-        self.picks_tiles and self.picks_tiles.select(d.pick_id)
+        on = d.v_ring.get()
+        self.gallery.select((d.ring_style if d.ring_style != "pattern" or d.ring_image
+                             else None) if on else None)
+        self.picks_tiles and self.picks_tiles.select(d.pick_id if on else None)
         self._sync_colours()
         if d.ring_style == "pattern":
             ppi = ring_mod.pattern_ppi(d.cur_ring(), d.pin["fw"], d.pin["fh"])
@@ -292,8 +287,6 @@ class RingStudio(tk.Frame):
 
     def _sync_colours(self):
         d = self.dlg
-        if not d.v_ring.get():
-            return
         accent = self.target.get() == "accent" and d.ring_style in ring_mod.TWO_COLOUR
         cur = self._target_col()
         pic = d.view_picture()
@@ -347,8 +340,9 @@ class RingStudio(tk.Frame):
         picks = d.picks()
         if self.picks_tiles is None and picks:
             self.picks_tiles = _Tiles(
-                self.picks_box, [(i, p[0]) for i, p in enumerate(picks)],
-                3, PICK_THUMB, d.apply_pick, bold_first=True)
+                self.picks_box, [(i, p[0]) for i, p in enumerate(picks[:4])],
+                4, PICK_THUMB, d.apply_pick, bold_first=True)
+            self.gallery.set_stars({p[1].style for p in picks[:4]})
             self.picks_tiles.pack()
             self._bind_wheel(self.picks_tiles)
             self.picks_tiles.select(d.pick_id)
@@ -369,25 +363,26 @@ class RingStudio(tk.Frame):
             return canvas.resize((size, size), Image.LANCZOS)
 
         if self.picks_tiles is not None:
-            key = (vk, tuple(ring_mod.key(p[1]) for p in picks))
+            key = (vk, tuple(ring_mod.key(p[1]) for p in picks[:4]))
             if self._tkeys.get("picks") != key:
                 self._tkeys["picks"] = key
-                for i, (_n, ring) in enumerate(picks):
+                for i, (_n, ring) in enumerate(picks[:4]):
                     self.picks_tiles.set_image(i, thumb(ring, PICK_THUMB))
-        if d.v_ring.get():
-            col, col2 = tuple(d.ring_col), d.ring_col2
-            foils = [c for _n, c in ring_mod.FOILS]
-            key = (vk, col, col2, d.ring_image, round(d.ring_scale, 2), tuple(d.ring_pat.values()))
-            if self._tkeys.get("styles") != key:
-                self._tkeys["styles"] = key
-                for ident, _label in ring_mod.STYLES:
-                    if ident == "pattern" and not d.ring_image:
-                        im = thumb(None, STYLE_THUMB)
-                        self.style_tiles.set_image(ident, im)
-                        continue
-                    c = foils[0] if ident == "foil" and col not in foils else (
-                        col if not (ident != "foil" and col in foils) else
-                        (d.palette() or [col])[0])
-                    ring = ring_mod.Ring(ring_mod.default_mm(fw, fh, 1.2, ident), c, ident,
-                                         d.ring_image, d.ring_scale, col2, **d.ring_pat)
-                    self.style_tiles.set_image(ident, thumb(ring, STYLE_THUMB))
+        col, col2 = tuple(d.ring_col), d.ring_col2
+        if not d._ring_styled:          # not chosen yet: show the colour that suits the picture
+            col = tuple((d.palette() or [col])[0])
+        foils = [c for _n, c in ring_mod.FOILS]
+        key = (vk, col, col2, d.ring_image, round(d.ring_scale, 2), tuple(d.ring_pat.values()))
+        if self._tkeys.get("styles") != key:
+            self._tkeys["styles"] = key
+            for ident, _label in ring_mod.STYLES:
+                if ident == "pattern" and not d.ring_image:
+                    im = thumb(None, STYLE_THUMB)
+                    self.gallery.set_image(ident, im)
+                    continue
+                c = foils[0] if ident == "foil" and col not in foils else (
+                    col if not (ident != "foil" and col in foils) else
+                    (d.palette() or [col])[0])
+                ring = ring_mod.Ring(ring_mod.default_mm(fw, fh, 1.2, ident), c, ident,
+                                     d.ring_image, d.ring_scale, col2, **d.ring_pat)
+                self.gallery.set_image(ident, thumb(ring, STYLE_THUMB))
