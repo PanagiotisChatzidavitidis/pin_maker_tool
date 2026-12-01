@@ -222,9 +222,13 @@ def render_art(art, d_mm, px_per_mm, small=False, h_mm=None, face=None):
         img = art.source.flipped(img)
     out = render_transform(img, t, th, k, art.cx * iw, art.cy * ih, art.angle,
                            fill=art.source.bg)
-    if art.filter:
-        out = filters_mod.apply(out, art.filter)
+    f = filters_mod.as_filter(art.filter)
+    on_ring = bool(f and f.ring and art.ring and face)     # the filter covers the ring too
+    if f and not on_ring:
+        out = filters_mod.apply(out, f)
     if art.ring and face:
         out = ring_mod.apply(out.convert("RGB"), art.ring, face[0], face[1], face[2],
                              d_mm, h_mm)
+        if on_ring:
+            out = filters_mod.apply(out, f)
     return out

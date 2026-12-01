@@ -57,7 +57,8 @@ class RingStudio(tk.Frame):
         self.picks_tiles = None
 
         self.s_style = self._section("All styles")
-        self.gallery = Gallery(self.s_style, [(i, n, STYLE_CATS[i]) for i, n in ring_mod.STYLES],
+        self.gallery = Gallery(self.s_style, [("_none", "No ring", None)] + [
+                                   (i, n, STYLE_CATS[i]) for i, n in ring_mod.STYLES],
                                4, STYLE_THUMB, self._style, ["Plain", "Fancy", "Special"],
                                reveal=self.page.reveal)
         self.gallery.pack(fill="x")
@@ -89,7 +90,7 @@ class RingStudio(tk.Frame):
         self.limit_lbl = ttk.Label(self.s_thick, text="", style="Muted.TLabel")
         self.limit_lbl.pack(anchor="w", padx=18)
 
-        self.s_pat = self._section("Your pattern")
+        self.s_pat = self._section("Custom pattern", "Your own image, repeated round the edge.")
         prow = tk.Frame(self.s_pat, bg=T.CARD)
         prow.pack(fill="x", padx=18)
         self.choose_btn = Btn(prow, "Choose image…", self._choose_image, icon="image", height=34)
@@ -185,6 +186,8 @@ class RingStudio(tk.Frame):
     # ---- actions -----------------------------------------------------------------
     def _style(self, ident):
         d = self.dlg
+        if ident == "_none":
+            return d.ring_off()
         if ident == "pattern":
             if not d.ring_image:
                 return self._choose_image()
@@ -265,8 +268,8 @@ class RingStudio(tk.Frame):
         near = [i for i, p in enumerate(pres) if abs(p - mm) < 0.06]
         self.preset.set(str(near[0]) if near else "")
         on = d.v_ring.get()
-        self.gallery.select((d.ring_style if d.ring_style != "pattern" or d.ring_image
-                             else None) if on else None)
+        self.gallery.select(("_none" if not on else d.ring_style
+                             if d.ring_style != "pattern" or d.ring_image else None))
         self.picks_tiles and self.picks_tiles.select(d.pick_id if on else None)
         self._sync_colours()
         if d.ring_style == "pattern":
@@ -375,6 +378,7 @@ class RingStudio(tk.Frame):
         key = (vk, col, col2, d.ring_image, round(d.ring_scale, 2), tuple(d.ring_pat.values()))
         if self._tkeys.get("styles") != key:
             self._tkeys["styles"] = key
+            self.gallery.set_image("_none", thumb(None, STYLE_THUMB))
             for ident, _label in ring_mod.STYLES:
                 if ident == "pattern" and not d.ring_image:
                     im = thumb(None, STYLE_THUMB)

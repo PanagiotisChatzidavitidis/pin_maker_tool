@@ -36,7 +36,7 @@ Ring = namedtuple("Ring", "mm col style image scale col2 mode ox oy rot tint",
 PATTERN_MODES = (("tile", "Repeat"), ("mirror", "Mirror"), ("fill", "Fill"))
 
 STYLES = (("solid", "Solid"), ("duo", "Duo"), ("double", "Double"), ("gradient", "Ombre"),
-          ("dots", "Polka"), ("stitch", "Stitch"), ("foil", "Foil"), ("pattern", "Mine"))
+          ("dots", "Polka"), ("stitch", "Stitch"), ("foil", "Foil"), ("pattern", "Custom"))
 STYLE_NAMES = dict(STYLES)
 TWO_COLOUR = ("duo", "double", "dots", "stitch")      # styles that also use the accent colour
 THICKER = {"duo": 1.8, "double": 2.2, "dots": 2.4, "stitch": 2.4}   # smallest sensible mm

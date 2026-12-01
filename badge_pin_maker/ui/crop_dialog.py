@@ -117,6 +117,7 @@ class CropDialog(tk.Toplevel):
         # the filter (optional): name None = off
         had_f = filters_mod.as_filter(art.filter) if art else None
         self.f_name = had_f.name if had_f else None
+        self.f_ring = bool(had_f.ring) if had_f else False       # filter the ring as well
         self.f_amount = had_f.amount if had_f else 0.7
         self._f_touched = bool(had_f)        # True once the intensity was set by hand
         self.v_f_amount = tk.DoubleVar(value=self.f_amount)
@@ -168,8 +169,12 @@ class CropDialog(tk.Toplevel):
             Btn(brow, "Skip", self.destroy, height=42).pack(side="left", padx=(6, 0))
         else:
             Btn(brow, "Cancel", self.destroy, height=42).pack(side="left")
-        Btn(brow, "Continue", self.on_ok, kind="accent", height=42
-            ).pack(side="right", fill="x", expand=True, padx=(10, 0))
+        self.btn_ok = Btn(brow, "Next: Filter ›", self._primary, kind="accent", height=42)
+        self.btn_ok.pack(side="right", fill="x", expand=True, padx=(10, 0))
+        # Filter and Ring are optional, but they must not be skipped by accident: the main
+        # button walks Frame, Filter, Ring; "Finish now" is the deliberate way to skip them
+        self.btn_now = Btn(brow, "Finish now", self.on_ok, kind="ghost", height=42)
+        self.btn_now.pack(side="right")
 
         pages = tk.Frame(panel, bg=T.CARD)
         pages.pack(side="top", fill="both", expand=True)
@@ -221,9 +226,8 @@ class CropDialog(tk.Toplevel):
             bg=T.CARD, fg=T.MUTED, font=("TkDefaultFont", 8), wraplength=self.SIDE_W - 50,
             justify="left")
         self.fit_note.pack(anchor="w", padx=18, pady=(4, 0))
-        self._section(f, "Look")
+        self._section(f, "Make it yours  ·  optional")
         self.filter_card = FilterCard(f, self, on_open=lambda: self._open_tab("filter"))
-        self.filter_card.open_label = "Looks ›"
         self.filter_card.pack(fill="x", padx=18)
         self.frame_card = RingCard(f, self, on_open=lambda: self._open_tab("ring"))
         self.frame_card.pack(fill="x", padx=18, pady=(8, 0))
@@ -280,7 +284,7 @@ class CropDialog(tk.Toplevel):
         self.cv.bind("<Button-5>", lambda e: self._wheel(e, -1))
         self.cv.bind("<Configure>", self._on_canvas_resize)
         self.bind("<Escape>", self._escape)
-        self.bind("<Return>", lambda e: self.on_ok())
+        self.bind("<Return>", lambda e: self._primary())
         for key, dx, dy in (("Left", -1, 0), ("Right", 1, 0), ("Up", 0, -1), ("Down", 0, 1)):
             self.bind(f"<{key}>", self._key(lambda dx=dx, dy=dy: self._pan(2 * dx, 2 * dy)))
             self.bind(f"<Shift-{key}>",
@@ -362,9 +366,24 @@ class CropDialog(tk.Toplevel):
         for name, on in (("filter", self.f_name is not None), ("ring", bool(self.v_ring.get()))):
             self.tabs.set_badge(name, on)
 
+    def _primary(self):
+        """The main button: on to the next page (Frame, Filter, Ring), then finish."""
+        nxt = {"frame": "filter", "filter": "ring"}.get(self.v_tab.get())
+        if nxt is None:
+            return self.on_ok()
+        self.v_tab.set(nxt)
+        self._tab_changed()
+
     def _tab_changed(self):
         """Show the Frame, Filter or Ring page."""
         want = self.v_tab.get()
+        last = want == "ring"
+        self.btn_ok.configure(text="Continue" if last else
+                              "Next: Filter ›" if want == "frame" else "Next: Ring ›")
+        if last:
+            self.btn_now.pack_forget()
+        elif not self.btn_now.winfo_ismapped():
+            self.btn_now.pack(side="right", after=self.btn_ok)
         for name, page in (("frame", self.page_frame), ("filter", self.page_filter),
                            ("ring", self.page_ring)):
             if name == want:
@@ -722,11 +741,14 @@ class CropDialog(tk.Toplevel):
                                   fill=self.src.bg)
         self._raw = bright
         f = None if self._compare else self.cur_filter()
-        if f is not None:
+        on_ring = f is not None and f.ring and bool(self.v_ring.get())
+        if f is not None and not on_ring:
             bright = filters_mod.apply(bright, f)
         self._plain = bright
         if self.v_ring.get():
             bright = self._with_ring(bright)
+            if on_ring:                      # the filter covers the ring as well
+                bright = filters_mod.apply(bright, f)
         self._final_card(bright)
         if self.studio is not None and self.v_tab.get() == "ring":
             self.studio.soon()                  # the previews follow the picture
@@ -840,7 +862,7 @@ class CropDialog(tk.Toplevel):
         """The filter as it is now (None when off)."""
         if self.f_name is None:
             return None
-        return filters_mod.Filter(self.f_name, round(self.f_amount, 3))
+        return filters_mod.Filter(self.f_name, round(self.f_amount, 3), self.f_ring)
 
     def amount_for(self, name):
         """The intensity a look gets when tapped: the one set by hand, else its own default."""
@@ -870,6 +892,12 @@ class CropDialog(tk.Toplevel):
         self.f_amount = max(0.05, min(1.0, float(amount)))
         self._f_touched = True
         self._after_filter()
+
+    def filter_ring_set(self, on):
+        """"Also apply to the ring" was switched."""
+        self.f_ring = bool(on)
+        if self.f_name is not None:
+            self._after_filter()
 
     def filter_toggle(self):
         """The filter switch: off, or on with the last used look (else the best pick)."""

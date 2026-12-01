@@ -15,7 +15,7 @@ from functools import lru_cache
 
 from PIL import Image, ImageChops, ImageEnhance, ImageFilter, ImageOps, ImageStat
 
-Filter = namedtuple("Filter", "name amount")
+Filter = namedtuple("Filter", "name amount ring", defaults=(False,))   # ring: filter the ring too
 
 LO, HI = 5, 250          # the tones kept on every picture, so nothing prints as a solid black
 
@@ -233,13 +233,13 @@ def as_filter(f):
         return None
     if name not in FUNCS or amount <= 0.004:
         return None
-    return Filter(name, min(1.0, amount))
+    return Filter(name, min(1.0, amount), bool(f[2]) if len(f) > 2 else False)
 
 
 def key(f):
     """A hashable summary for caches (None when there is no filter)."""
     f = as_filter(f)
-    return None if f is None else (f.name, round(f.amount, 2))
+    return None if f is None else (f.name, round(f.amount, 2), f.ring)
 
 
 def label(f):
@@ -249,13 +249,18 @@ def label(f):
 
 def to_saved(f):
     f = as_filter(f)
-    return {"name": f.name, "amount": round(f.amount, 3)} if f else None
+    if not f:
+        return None
+    out = {"name": f.name, "amount": round(f.amount, 3)}
+    if f.ring:
+        out["ring"] = True
+    return out
 
 
 def from_saved(data):
     if not isinstance(data, dict):
         return None
-    return as_filter((data.get("name"), data.get("amount", 1.0)))
+    return as_filter((data.get("name"), data.get("amount", 1.0), bool(data.get("ring", False))))
 
 
 def apply(img, f):

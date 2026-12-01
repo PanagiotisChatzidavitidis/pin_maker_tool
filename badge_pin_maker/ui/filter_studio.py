@@ -16,7 +16,7 @@ from . import theme as T
 from .buttons import Btn
 from .ring_card import FilterCard
 from .tiles import Gallery, ScrollPage, Tiles
-from .widgets import FlatSlider
+from .widgets import FlatSlider, Toggle
 
 BIG, SMALL = 84, 76      # preview sizes in pixels: the strip, the grid
 
@@ -46,6 +46,17 @@ class FilterStudio(tk.Frame):
         self.bar.columnconfigure(1, weight=1)
         self.cmp = Btn(self.bar, "Hold to compare", icon="compare", height=34)
         self.cmp.grid(row=2, column=0, columnspan=3, sticky="ew")
+        # the filter can colour the ring too (so the whole pin matches)
+        rr = tk.Frame(self.bar, bg=T.CARD)
+        rr.grid(row=3, column=0, columnspan=3, sticky="ew", pady=(10, 0))
+        names = tk.Frame(rr, bg=T.CARD)
+        names.pack(side="left")
+        ttk.Label(names, text="Apply to the ring too", style="Card.TLabel").pack(anchor="w")
+        self.ring_note = ttk.Label(names, text="", style="Muted.TLabel")
+        self.ring_note.pack(anchor="w")
+        self.v_ring_too = tk.BooleanVar(value=dlg.f_ring)
+        Toggle(rr, self.v_ring_too, bg=T.CARD).pack(side="right")
+        self.v_ring_too.trace_add("write", lambda *_: dlg.filter_ring_set(self.v_ring_too.get()))
         self.cmp.bind("<ButtonPress-1>", lambda e: dlg.compare(True), add="+")
         self.cmp.bind("<ButtonRelease-1>", lambda e: dlg.compare(False), add="+")
         self.cmp.bind("<Leave>", lambda e: dlg.compare(False), add="+")
@@ -98,6 +109,10 @@ class FilterStudio(tk.Frame):
             else:
                 self.bar.pack_forget()
         if f is not None:
+            if self.v_ring_too.get() != d.f_ring:
+                self.v_ring_too.set(d.f_ring)
+            self.ring_note.config(text="The border gets the same look" if d.v_ring.get()
+                                  else "Needs a ring: add one on the Ring tab")
             if abs(d.v_f_amount.get() - f.amount) > 1e-6:
                 d.v_f_amount.set(f.amount)
             self.pct.config(text=f"{round(f.amount * 100)}%")

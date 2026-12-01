@@ -45,10 +45,11 @@ def _filter_icon(size, on, edge, fill, bg):
 
 
 class FeatureCard(tk.Canvas):
-    """A switch card. Subclasses say what it is: ``title``, ``summary()``, ``is_on()``,
-    ``toggle()`` and ``icon(fill)``. ``on_open`` (optional) runs when the card itself, not the
-    switch, is clicked."""
-    H = 68
+    """A card for the Ring or the Filter. Subclasses say what it is: ``title``, ``summary()``,
+    ``is_on()``, ``toggle()`` and ``icon(fill)``. With ``on_open`` the whole card is a button
+    that opens its page (no switch to flick by accident); without it (at the top of the page
+    itself) it shows a Remove button while the feature is on."""
+    H = 76
     title = ""
     open_label = "Style ›"
 
@@ -114,14 +115,28 @@ class FeatureCard(tk.Canvas):
                          font=("TkDefaultFont", 11, "bold"))
         self.create_text(68, h / 2 + 11, text=self.summary(), anchor="w", fill=T.MUTED,
                          font=("TkDefaultFont", 9))
-        sw = smooth.switch(44, 24, on, T.TEAL if on else T.SAND_PRESS, "#FFFFFF", fill)
-        sx, sy = w - 16 - 44, (h - 24) // 2
-        self.create_image(sx, sy, anchor="nw", image=sw)
-        self._imgs.append(sw)
-        self._sw = (sx - 6, 0, w, h)
-        if self.on_open and on:
-            self.create_text(sx - 12, h / 2, text=self.open_label, anchor="e", fill=T.TEAL,
+        self._sw = (0, 0, 0, 0)
+        if self.on_open:
+            # a card that opens its page: a clear button, never a switch
+            text = "Edit" if on else "Choose"
+            bw, bh = 86, 32
+            btn = smooth.plate(bw, bh, fill, T.TEAL if not on else T._mix(T.CARD, T.TEAL, 0.14),
+                               T.TEAL, 1, radius=16)
+            bx, by = w - 16 - bw, (h - bh) // 2
+            self.create_image(bx, by, anchor="nw", image=btn)
+            self._imgs.append(btn)
+            self.create_text(bx + bw / 2, h / 2, text=f"{text} \u203a", fill="white" if not on
+                             else T.TEAL, font=("TkDefaultFont", 9, "bold"))
+        elif on:
+            # at the top of its own page: a way to take it off again
+            bw, bh = 84, 30
+            btn = smooth.plate(bw, bh, fill, fill, T._mix(T.BORDER, T.ERR, 0.6), 1, radius=15)
+            bx, by = w - 16 - bw, (h - bh) // 2
+            self.create_image(bx, by, anchor="nw", image=btn)
+            self._imgs.append(btn)
+            self.create_text(bx + bw / 2, h / 2, text="Remove", fill=T.ERR,
                              font=("TkDefaultFont", 9, "bold"))
+            self._sw = (bx, by, bx + bw, by + bh)
 
 
 class RingCard(FeatureCard):
@@ -137,7 +152,7 @@ class RingCard(FeatureCard):
     def summary(self):
         d = self.dlg
         if not self.is_on():
-            return "Add a border inside the edge"
+            return "None yet  ·  add a border"
         return f"{ring_mod.STYLE_NAMES.get(d.cur_ring().style, '')}  ·  {d._ring_mm():.1f} mm"
 
     def state_key(self):
@@ -161,7 +176,7 @@ class FilterCard(FeatureCard):
     def summary(self):
         f = self.dlg.cur_filter()
         if f is None:
-            return "Optional colour look for print"
+            return "None yet  ·  a colour look"
         return f"{filters_mod.label(f)}  ·  {round(f.amount * 100)}%"
 
     def icon(self, fill):
