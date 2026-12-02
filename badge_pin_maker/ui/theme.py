@@ -98,39 +98,41 @@ def _build(mode, bg, card, border, text, muted, pri, soft, acc):
 # id, title, one-line note, mode, then the eight base colours for _build():
 #   bg, card, border, text, muted, primary, soft button, accent
 _PALETTES = [
-    # --- light: warm cream pages, lighter cream cards, brown ink, dusty accents
+    # --- light: every page is tinted its own colour so no two themes feel alike
     ("oat_milk", "Oat Milk", "Sage & cream · default", "light",
      "#F7EFDF", "#FFF9EC", "#E8D9BE", "#4A3B2E", "#786957", "#7E8F6A", "#EEE5CF", "#C98F6B"),
     ("vanilla_latte", "Vanilla Latte", "Caramel & cocoa", "light",
-     "#F5EBDA", "#FFF8EA", "#E6D3B5", "#4A3828", "#776653", "#B98552", "#EDDFC6", "#7A5A44"),
-    ("cream_denim", "Cream & Denim", "Denim & honey", "light",
-     "#F6EFE2", "#FFFBF2", "#E7DAC0", "#433A33", "#756A5B", "#6F88A8", "#EEE3CC", "#D9A55B"),
+     "#F3E2C4", "#FBF0D9", "#E0C698", "#47301F", "#76593F", "#B5763A", "#EBD4AB", "#7A4E36"),
+    ("linen_denim", "Linen & Denim", "Denim & linen", "light",
+     "#E9EDF0", "#F7F8F6", "#CDD6DD", "#2F3A45", "#65727E", "#5B7FA6", "#DCE4EA", "#D9A25C"),
     ("strawberry_cream", "Strawberry Cream", "Rose & lilac", "light",
-     "#FBEFE6", "#FFF8F1", "#F0D8C9", "#4E3436", "#836566", "#D57A8A", "#F8E2D6", "#A99BCB"),
+     "#FBE4E3", "#FFF4F1", "#EFC5C4", "#51302F", "#85605F", "#D4677A", "#F6D2D1", "#A292CC"),
     ("matcha_latte", "Matcha Latte", "Moss & oat milk", "light",
-     "#F3F1E0", "#FCFAEE", "#DFDDBF", "#3B3A26", "#706E56", "#6E8B4E", "#E9E7CC", "#D49A5A"),
+     "#E6EBD0", "#F6F8E8", "#CBD6A8", "#2F3A22", "#667252", "#5F8A3C", "#DAE3BA", "#D08F4E"),
     ("peach_honey", "Peach & Honey", "Apricot & sage", "light",
-     "#FDEEDD", "#FFF8EE", "#F2D6B8", "#4D3326", "#82645A", "#E2875A", "#F9E0C7", "#8FA882"),
+     "#FFE3CB", "#FFF3E4", "#F4C9A2", "#4D2F20", "#84604E", "#E5793F", "#FBD5B0", "#7E9E74"),
     ("lavender_milk", "Lavender Milk", "Lilac & butter", "light",
-     "#F5EEF3", "#FDF8FA", "#E6D6E2", "#43344A", "#7E6F86", "#9C7FC4", "#EEE1EB", "#E3B66F"),
-    # --- dark: coffee and cream instead of steel, cream ink, soft glowing accents
+     "#EBE3F4", "#F9F5FC", "#D5C8E6", "#3E2F52", "#7A6A8F", "#8F6FCB", "#E0D4EF", "#DDAE5E"),
+    # --- dark: each has its own hue, always with cream ink and soft glowing accents
     ("espresso_mint", "Espresso Mint", "Mint & butter · default", "dark",
      "#262420", "#312E29", "#45413A", "#F1E8D6", "#A9A292", "#8FC4A8", "#3A3631", "#E8C98A"),
     ("cocoa_cream", "Cocoa Cream", "Caramel & sage", "dark",
-     "#2A211C", "#352A24", "#4A3B32", "#F3E7D3", "#B5A28C", "#D9A66B", "#3F332B", "#9DB08A"),
-    ("mocha_orchid", "Mocha Orchid", "Orchid & peach", "dark",
-     "#2B2229", "#372C35", "#4C3F49", "#F2E6E4", "#B09DAA", "#C79BC4", "#403440", "#E8B79A"),
+     "#2C2018", "#392A20", "#503C2D", "#F3E7D3", "#B8A48C", "#D9A66B", "#443429", "#9DB08A"),
+    ("twilight_lilac", "Twilight Lilac", "Lilac & moonlight", "dark",
+     "#241F33", "#2F2942", "#463E5E", "#F0EAF5", "#A9A0C2", "#B5A0EE", "#383152", "#F2C79E"),
     ("pine_cabin", "Pine Cabin", "Moss & firelight", "dark",
-     "#1F241D", "#2A3025", "#3C4533", "#EDE6D2", "#A3A98F", "#9CC27E", "#333B2C", "#E6B86E"),
-    ("plum_wine", "Plum Wine", "Lilac & apricot", "dark",
-     "#271C27", "#332633", "#493649", "#F4E7EA", "#B39CB0", "#C99AD6", "#3D2E3D", "#F0B28E"),
+     "#1C2519", "#26321F", "#38482F", "#EDE6D2", "#A3AD8E", "#98C77A", "#2F3D27", "#E6B86E"),
+    ("plum_wine", "Plum Wine", "Rose & honey", "dark",
+     "#2D1719", "#3B2023", "#56302F", "#F6E6E2", "#BA9C98", "#E88CA0", "#472A2B", "#E8C38A"),
     ("fireside", "Fireside", "Ember & cream", "dark",
-     "#2A1F18", "#372A21", "#4F3E31", "#F5E6D0", "#B8A48C", "#E69A5C", "#42332A", "#D9B76F"),
+     "#2B1B12", "#3A261A", "#58392A", "#F7E5CC", "#BDA189", "#EE8F4A", "#46301F", "#E0BE72"),
+    ("midnight_quilt", "Midnight Quilt", "Starlight & honey", "dark",
+     "#1B2233", "#252E44", "#3A4562", "#EEE9DC", "#9FA9C0", "#86AEEA", "#2F3A55", "#F0C987"),
 ]
 
 # Themes that were renamed keep working for people who had them chosen.
-_ALIASES = {"carbon_blue": "cocoa_cream", "cocoa_denim": "cocoa_cream", "graphite_mint": "espresso_mint",
-            "midnight_orchid": "mocha_orchid", "classic_light": "oat_milk",
+_ALIASES = {"carbon_blue": "midnight_quilt", "cocoa_denim": "midnight_quilt", "cream_denim": "linen_denim", "graphite_mint": "espresso_mint",
+            "midnight_orchid": "twilight_lilac", "mocha_orchid": "twilight_lilac", "classic_light": "oat_milk",
             "classic_dark": "espresso_mint", "lagoon_sand": "oat_milk",
             "lagoon_night": "espresso_mint"}
 
