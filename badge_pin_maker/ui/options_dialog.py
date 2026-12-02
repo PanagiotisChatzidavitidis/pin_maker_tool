@@ -104,12 +104,14 @@ class OptionsDialog(Screen):
         f = self._card(right, "palette", "Themes", pady=(0, 0))
         ttk.Label(f, text="Pick a theme to use it. A light theme gives the light look, a dark "
                           "one the dark look.", style="Muted.TLabel", justify="left",
-                  wraplength=2 * ThemeTile.W).pack(anchor="w", pady=(0, 12))
+                  wraplength=700).pack(anchor="w", pady=(0, 12))
         cols = tk.Frame(f, bg=T.CARD)
-        cols.pack(fill="x")
+        cols.pack(fill="both", expand=True)
+        cols.columnconfigure(0, weight=1, uniform="themes")
+        cols.columnconfigure(1, weight=1, uniform="themes")
         for c, (mode, label) in enumerate((("light", "LIGHT"), ("dark", "DARK"))):
             col = tk.Frame(cols, bg=T.CARD)
-            col.grid(row=0, column=c, sticky="n", padx=(0, 14) if c == 0 else 0)
+            col.grid(row=0, column=c, sticky="new", padx=(0, 18) if c == 0 else 0)
             hd = tk.Frame(col, bg=T.CARD)
             hd.pack(fill="x", pady=(0, 8))
             img = smooth.mode_icon(mode, T.ORCHID if mode == "light" else T.TEAL, T.CARD)
@@ -124,13 +126,13 @@ class OptionsDialog(Screen):
                 in_use = theme_id == app.current_theme()
                 tile = ThemeTile(col, T.THEMES[theme_id], title, note, in_use,
                                  lambda t=theme_id: self._theme_picked(t), fam, bg=T.CARD)
-                tile.pack(pady=(0, 4))
+                tile.pack(fill="x", pady=(0, 5))
 
         # ---- right: canvases folder, under the themes
         f = self._card(right, "folder", "Your files", pady=(12, 0))
         self.folder_lbl = self._folder_row(
             f, "Canvases", "Your saved sheets", app.canvases_dir(), change=self._change_folder)
-        tk.Frame(f, bg=T.BORDER, height=1).pack(fill="x", pady=10)
+        tk.Frame(f, bg=T.BORDER, height=1).pack(fill="x", pady=8)
         self.pdf_lbl = self._folder_row(
             f, "PDFs", "Sheets you export for printing", app._dir("export_dir"),
             change=self._change_pdf_folder)
@@ -224,11 +226,11 @@ class OptionsDialog(Screen):
             return
         self.app.restore_defaults(done=self._rebuild)
 
-    def _card(self, parent, icon, title, pady=(0, 10)):
+    def _card(self, parent, icon, title, pady=(0, 10), grow=False):
         """A bordered card whose heading has a small line icon. Returns the inside frame."""
         outer = tk.Frame(parent, bg=T.BORDER)
-        outer.pack(fill="x", pady=pady)
-        inner = tk.Frame(outer, bg=T.CARD, padx=16, pady=11)
+        outer.pack(fill="both" if grow else "x", expand=grow, pady=pady)
+        inner = tk.Frame(outer, bg=T.CARD, padx=18, pady=13)
         inner.pack(fill="both", expand=True, padx=1, pady=1)
         head = tk.Frame(inner, bg=T.CARD)
         head.pack(fill="x", pady=(0, 8))
@@ -240,35 +242,42 @@ class OptionsDialog(Screen):
         return inner
 
     def _folder_row(self, parent, title, note, path, change):
-        """A folder: a name with a short note, its path in a field, and Open and Change
+        """A folder on one line: its name and note, the path in a field, then Open and Change
         buttons. Returns the label that shows the path.
         """
         fam = self.app.base_font[0]
         box = tk.Frame(parent, bg=T.CARD)
         box.pack(fill="x")
-        head = tk.Frame(box, bg=T.CARD)
-        head.pack(fill="x")
-        names = tk.Frame(head, bg=T.CARD)
+        names = tk.Frame(box, bg=T.CARD, width=200)
         names.pack(side="left")
+        names.pack_propagate(False)
+        names.configure(height=40)
         tk.Label(names, text=title, bg=T.CARD, fg=T.TEXT, font=(fam, 10, "bold")).pack(anchor="w")
         tk.Label(names, text=note, bg=T.CARD, fg=T.MUTED, font=(fam, 9)).pack(anchor="w")
-        ttk.Button(head, text="Change…", style="Ghost.TButton",
+        ttk.Button(box, text="Change…", style="Ghost.TButton",
                    command=change).pack(side="right", padx=(8, 0))
-        ttk.Button(head, text="Open", style="Ghost.TButton",
-                   command=lambda: reveal_folder(lbl.cget("text"))).pack(side="right")
+        ttk.Button(box, text="Open", style="Ghost.TButton",
+                   command=lambda: reveal_folder(lbl._full)).pack(side="right", padx=(8, 0))
         edge = tk.Frame(box, bg=T.BORDER)
-        edge.pack(fill="x", pady=(8, 0))
-        lbl = tk.Label(edge, text=path, bg=T.FIELD, fg=T.TEXT, font=(fam, 9), anchor="w",
-                       justify="left", wraplength=500, padx=10, pady=7)
+        edge.pack(side="left", fill="x", expand=True, padx=(0, 0))
+        lbl = tk.Label(edge, bg=T.FIELD, fg=T.TEXT, font=(fam, 9), anchor="w",
+                       padx=10, pady=8)
         lbl.pack(fill="x", padx=1, pady=1)
+        self._set_path(lbl, path)
         return lbl
+
+    @staticmethod
+    def _set_path(lbl, path):
+        """Show a folder path in its field, shortened in the middle if it is long."""
+        lbl._full = path
+        lbl.config(text=path if len(path) <= 60 else path[:24] + "…" + path[-34:])
 
     def _change_folder(self):
         """Pick another canvases folder."""
         if self.app.choose_canvases_folder(parent=self.app):
-            self.folder_lbl.config(text=self.app.canvases_dir())
+            self._set_path(self.folder_lbl, self.app.canvases_dir())
 
     def _change_pdf_folder(self):
         """Pick another folder for exported PDFs."""
         if self.app.choose_pdf_folder(parent=self.app):
-            self.pdf_lbl.config(text=self.app._dir("export_dir"))
+            self._set_path(self.pdf_lbl, self.app._dir("export_dir"))

@@ -371,7 +371,7 @@ class ThemeTile(tk.Canvas):
     title and note, and four colour dots (surface, main, accent, text). The chosen theme
     gets a thick outline in its main colour and a tick.
     """
-    W, H = 292, 44
+    W, H = 292, 48
 
     def __init__(self, parent, colours, title, note, selected, command, font_family, bg=None):
         """``colours`` is the theme's colour dict (see theme.THEMES). ``command`` runs when
@@ -382,10 +382,18 @@ class ThemeTile(tk.Canvas):
         self.c, self.title, self.note = colours, title, note
         self.selected, self.command, self.fam = selected, command, font_family
         self._hover = False
+        self.W = self.W                                    # per tile: it grows with its column
         self.bind("<Button-1>", lambda e: self.command())
         self.bind("<Enter>", lambda e: self._set_hover(True))
         self.bind("<Leave>", lambda e: self._set_hover(False))
+        self.bind("<Configure>", self._resized)
         self._draw()
+
+    def _resized(self, e):
+        """The tile was stretched to its column: repaint at the new width."""
+        if abs(e.width - self.W) > 1 and e.width > 120:
+            self.W = e.width
+            self._draw()
 
     def _set_hover(self, on):
         """Outline the tile lightly while the mouse is over it."""
@@ -407,9 +415,9 @@ class ThemeTile(tk.Canvas):
         tick = (w - 24, c["TEAL"], c["ON_PRIMARY"]) if self.selected else None
         self._img = smooth.tile_face(w, h, self.cget("bg"), c["BG"], edge, width, dots, x, tick)
         self.create_image(0, 0, anchor="nw", image=self._img)
-        self.create_text(18, 16, text=self.title, anchor="w", fill=c["TEXT"],
-                         font=(self.fam, 11, "bold"))
-        self.create_text(18, 31, text=self.note, anchor="w", fill=c["MUTED"],
+        self.create_text(20, 20, text=self.title, anchor="w", fill=c["TEXT"],
+                         font=(self.fam, 12, "bold"))
+        self.create_text(20, 37, text=self.note, anchor="w", fill=c["MUTED"],
                          font=(self.fam, 9))
 
 
