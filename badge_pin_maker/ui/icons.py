@@ -19,7 +19,7 @@ def _circle_alpha(size):
 
 
 def render_icon_image(art, size=56):
-    """Round thumbnail of the canvas's first pin (or a generic pin icon) as a Pillow image.
+    """Round thumbnail of the project's first pin (or a generic pin icon) as a Pillow image.
     It does not touch Tk, so it is safe to call from a background thread.
     """
     im = None
@@ -49,7 +49,7 @@ def render_icon_image(art, size=56):
 
 
 def make_icon(art, size=56):
-    """Round thumbnail of the canvas's first pin, or a generic pin icon, ready for Tk."""
+    """Round thumbnail of the project's first pin, or a generic pin icon, ready for Tk."""
     return ImageTk.PhotoImage(render_icon_image(art, size))
 
 

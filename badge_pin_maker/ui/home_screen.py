@@ -1,4 +1,4 @@
-"""The start screen: a sidebar with the main actions and a grid of saved canvases."""
+"""The start screen: a sidebar with the main actions and a grid of saved projects."""
 
 import os
 import random
@@ -99,7 +99,7 @@ class NavRow(tk.Frame):
 
 
 class HomeScreen(tk.Frame):
-    """Start screen: sidebar (brand, actions, options, exit) + canvases list."""
+    """Start screen: sidebar (brand, actions, options, exit) + projects list."""
     ICON = 84                   # round thumbnail on each card
     SIDE_W = 276
     CARD_MIN_W = 250            # cards are at least this wide; the grid fits as many as it can
@@ -107,16 +107,16 @@ class HomeScreen(tk.Frame):
     GAP = 18
 
     def __init__(self, app):
-        """Build the sidebar (brand, actions, options) and the empty, scrollable canvas list.
+        """Build the sidebar (brand, actions, options) and the empty, scrollable project list.
         """
         super().__init__(app, bg=T.BG)
         self.app = app
         self._icons = {}                # (path, mtime, size) -> finished thumbnail
         self._pending = {}              # thumbnail key -> [(label, art)] still being made
-        self.shown = []                 # names of the canvases listed, in order
-        self._cards = []                # the card frames in the grid (the "New canvas" tile first)
+        self.shown = []                 # names of the projects listed, in order
+        self._cards = []                # the card frames in the grid (the "New project" tile first)
         self._cols = 0                  # columns the grid currently has
-        self._items = []                # every canvas found in the folder
+        self._items = []                # every project found in the folder
         self._gen = 0                   # bumped on every redraw, so old thumbnail jobs stop
         self._search_job = None
         self._sb_on = False
@@ -144,13 +144,13 @@ class HomeScreen(tk.Frame):
                                 font=(fam, 9), wraplength=self.SIDE_W - 60, justify="center")
         self.tagline.pack(pady=(6, 22))
 
-        self.btn_new = ttk.Button(pad, text="+  New canvas", style="Hero.TButton",
+        self.btn_new = ttk.Button(pad, text="+  New project", style="Hero.TButton",
                                   command=app.new_canvas)
         self.btn_new.pack(fill="x")
 
         nav = tk.Frame(pad, bg=T.CARD)
         nav.pack(fill="x", pady=(18, 0))
-        self.btn_browse = NavRow(nav, "folder", "Browse for a canvas…", app.open_canvas, fam)
+        self.btn_browse = NavRow(nav, "folder", "Browse for a project…", app.open_canvas, fam)
         self.btn_browse.pack(fill="x")
         more = self.more_row = tk.Frame(nav, bg=T.CARD)
         more.pack(fill="x", pady=(2, 0))
@@ -168,7 +168,7 @@ class HomeScreen(tk.Frame):
         main.pack(side="left", fill="both", expand=True)
         top = ttk.Frame(main)
         top.pack(fill="x")
-        ttk.Label(top, text="Your canvases", style="Page.TLabel").pack(side="left")
+        ttk.Label(top, text="Your projects", style="Page.TLabel").pack(side="left")
         self.count_lbl = ttk.Label(main, style="Hint.TLabel")
         self.count_lbl.pack(anchor="w", pady=(2, 0))
 
@@ -240,7 +240,7 @@ class HomeScreen(tk.Frame):
             pass
 
     def refresh(self):
-        """Look at the canvases folder again and redraw the list."""
+        """Look at the projects folder again and redraw the list."""
         self._items = self.app.scan_canvases()
         self._render()
 
@@ -276,7 +276,7 @@ class HomeScreen(tk.Frame):
 
     def _render(self):
         """Draw the list: the search filter and sort order applied, a "Jump back in" row of
-        recent canvases, and the cards. Thumbnails are filled in afterwards, in the
+        recent projects, and the cards. Thumbnails are filled in afterwards, in the
         background.
         """
         if self._search_job is not None:          # a queued redraw would only repeat this one
@@ -292,16 +292,15 @@ class HomeScreen(tk.Frame):
         total = len(self._items)
         items = [i for i in self._items
                  if not query or query in i["name"].casefold()]
-        noun = "canvas" if total == 1 else "canvases"
+        noun = "project" if total == 1 else "projects"
         if query:
             self.count_lbl.config(text=f"{len(items)} of {total} {noun}")
         else:
             self.count_lbl.config(text=f"{total} {noun}")
         if not total:
-            self._empty_state("No canvases yet", "Create your first sheet and it will show up "
-                              "here.", button=True)
+            self._welcome()
         elif not items:
-            self._empty_state("Nothing found", f"No canvas matches “{self.v_search.get().strip()}”.")
+            self._empty_state("Nothing found", f"No project matches “{self.v_search.get().strip()}”.")
         else:
             self.grid_host = tk.Frame(self.list, bg=T.BG)
             self.grid_host.pack(fill="x", pady=(2, 0))
@@ -321,6 +320,45 @@ class HomeScreen(tk.Frame):
         others = [t for t in TAGLINES if t != self.tagline.cget("text")]
         self.tagline.config(text=random.choice(others))
 
+    def _welcome(self):
+        """The first-run page: a greeting and three big cards (new project, open one, tour)."""
+        box = tk.Frame(self.list, bg=T.BG)
+        box.pack(fill="x", pady=(40, 0))
+        self._empty_icon = load_logo(96)
+        tk.Label(box, image=self._empty_icon, bg=T.BG).pack()
+        tk.Label(box, text="Welcome! Let's make some pins", bg=T.BG, fg=T.PETROL,
+                 font=("Georgia", 20, "bold")).pack(pady=(14, 4))
+        tk.Label(box, text="Your projects will show up here once you have made some.", bg=T.BG,
+                 fg=T.MUTED, font=(self._fam, 10)).pack()
+        row = tk.Frame(box, bg=T.BG)
+        row.pack(pady=(26, 0))
+        self._welcome_imgs = []
+        cards = (("page", "New project", "Start a fresh project and fill it with your pictures.",
+                  self.app.new_canvas),
+                 ("folder", "Open a project", "Pick up a project you saved earlier.",
+                  self.app.open_canvas),
+                 ("play", "Take the tour", "Ozzie shows you around in about a minute.",
+                  self.app.replay_guide))
+        for i, (icon, title, note, cmd) in enumerate(cards):
+            edge = tk.Frame(row, bg=T.BORDER, cursor="hand2")
+            edge.pack(side="left", padx=(0 if i == 0 else 16, 0))
+            card = tk.Frame(edge, bg=T.CARD, width=230, height=170, cursor="hand2")
+            card.pack(padx=1, pady=1)
+            card.pack_propagate(False)
+            img = smooth.nav_icon(icon, T.TEAL, T.CARD, 34)
+            self._welcome_imgs.append(img)
+            tk.Label(card, image=img, bg=T.CARD, bd=0).pack(pady=(22, 8))
+            tk.Label(card, text=title, bg=T.CARD, fg=T.TEXT,
+                     font=(self._fam, 12, "bold")).pack()
+            tk.Label(card, text=note, bg=T.CARD, fg=T.MUTED, font=(self._fam, 9),
+                     wraplength=190, justify="center").pack(pady=(4, 0))
+            def hover(on, e=edge):
+                e.configure(bg=T.TEAL if on else T.BORDER)
+            for w in (edge, card, *card.winfo_children()):
+                w.bind("<Button-1>", lambda e, c=cmd: c())
+                w.bind("<Enter>", lambda e, h=hover: h(True))
+                w.bind("<Leave>", lambda e, h=hover: h(False))
+
     def _empty_state(self, title, text, button=False):
         """The friendly message shown when there is nothing to list."""
         box = tk.Frame(self.list, bg=T.BG)
@@ -331,7 +369,7 @@ class HomeScreen(tk.Frame):
                  font=("Georgia", 18, "bold")).pack(pady=(16, 4))
         tk.Label(box, text=text, bg=T.BG, fg=T.MUTED, font=(self._fam, 10)).pack()
         if button:
-            ttk.Button(box, text="+  New canvas", style="Hero.TButton",
+            ttk.Button(box, text="+  New project", style="Hero.TButton",
                        command=self.app.new_canvas).pack(pady=(18, 0))
         else:
             ttk.Button(box, text="Clear search", style="Ghost.TButton",
@@ -339,7 +377,7 @@ class HomeScreen(tk.Frame):
 
     # ---- thumbnails: made in a background thread so the list appears at once
     def _thumb(self, parent, info, bg):
-        """A label with the canvas's round thumbnail. It shows a placeholder first if the
+        """A label with the project's round thumbnail. It shows a placeholder first if the
         real picture still has to be made.
         """
         key = (info["path"], info["mtime"], self.ICON)
@@ -425,16 +463,16 @@ class HomeScreen(tk.Frame):
         return outer, card
 
     def _new_tile(self):
-        """The first tile of the grid: a gentle "start a new canvas" invitation."""
+        """The first tile of the grid: a gentle "start a new project" invitation."""
         outer, card = self._shell(T.BG)
         S = self.ICON
         self._plus_img = smooth.plus_icon(T.TEAL, T.BG, S)
         plus = tk.Label(card, image=self._plus_img, bg=T.BG, bd=0)
         plus.pack(pady=(28, 12))
-        name = tk.Label(card, text="New canvas", bg=T.BG, fg=T.TEAL,
+        name = tk.Label(card, text="New project", bg=T.BG, fg=T.TEAL,
                         font=("Georgia", 13, "bold"))
         name.pack()
-        sub = tk.Label(card, text="Start a fresh sheet", bg=T.BG, fg=T.MUTED,
+        sub = tk.Label(card, text="Start a fresh project", bg=T.BG, fg=T.MUTED,
                        font=(self._fam, 9))
         sub.pack(pady=(2, 0))
 
@@ -446,8 +484,8 @@ class HomeScreen(tk.Frame):
         return outer
 
     def _card(self, info):
-        """One canvas card: round thumbnail, name, details, date and a Delete link.
-        Clicking the card opens the canvas.
+        """One project card: round thumbnail, name, details, date and a Delete link.
+        Clicking the card opens the project.
         """
         fam = self._fam
         outer, card = self._shell(T.CARD)
@@ -471,7 +509,9 @@ class HomeScreen(tk.Frame):
         name.pack()
         n = info["pins"]
         sub = tk.Label(card, bg=T.CARD, fg=T.MUTED, font=(fam, 9),
-                       text=f"{info['paper']}  ·  {info['pin']}  ·  {n} pin{'s' if n != 1 else ''}")
+                       text=(f"{info['paper']}  ·  {info['pages']} pages  ·  {n} pin{'s' if n != 1 else ''}"
+                             if info.get("pages", 1) > 1 else
+                             f"{info['paper']}  ·  {info['pin']}  ·  {n} pin{'s' if n != 1 else ''}"))
         sub.pack(pady=(3, 0))
 
         self._make_clickable(outer, (card, icon, name, sub, foot, date, dele),
@@ -534,17 +574,17 @@ class HomeScreen(tk.Frame):
                 w.bind("<Button-1>", lambda e: action())
 
     def delete(self, info):
-        """Ask first, then remove the canvas file. The images are never touched."""
+        """Ask first, then remove the project file. The images are never touched."""
         if not messagebox.askyesno(
-                "Delete canvas?",
+                "Delete project?",
                 f"Do you really want me to delete “{info['name']}”?\n\n"
-                "Only the canvas file goes away. Your images stay safe, I promise!",
+                "Only the project file goes away. Your images stay safe, I promise!",
                 icon="warning", parent=self.app, yes="Delete it", no="Keep it"):
             return
         try:
             os.remove(info["path"])
         except OSError as ex:
-            messagebox.showerror("Oh no!", f"I couldn't delete that canvas:\n{ex}")
+            messagebox.showerror("Oh no!", f"I couldn't delete that project:\n{ex}")
             self.refresh()
             return
         self.app.forget_recent(info["path"])

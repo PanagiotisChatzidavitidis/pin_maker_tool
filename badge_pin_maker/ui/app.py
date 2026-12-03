@@ -5,7 +5,7 @@ How the app is used
   2. Click a circle (or drop image files onto the sheet) to add images, then
      position / zoom / rotate each image under the pin shape.
   3. Export a PDF or print directly. Empty circles print blank.
-  4. Canvases are saved as .pinproj files in your canvases folder, so you can
+  4. Projects are saved as .pinproj files in your projects folder, so you can
      reopen and edit them later.
 
 Shortcuts:  Ctrl+N new   Ctrl+O browse   Ctrl+S save   Ctrl+Shift+S save as
@@ -17,7 +17,7 @@ Shortcuts:  Ctrl+N new   Ctrl+O browse   Ctrl+S save   Ctrl+Shift+S save as
 How this file is organised
   BadgeApp is one class, written in sections: start-up and screens, building the editor,
   settings and status bar, undo, slots (clicks, popup, adding images), drawing the sheet,
-  canvases (save / load) and finally export / print. The maths lives in layout.py and
+  projects (save / load) and finally export / print. The maths lives in layout.py and
   imaging.py; the other windows live in their own files next to this one.
 """
 
@@ -40,11 +40,12 @@ from ..constants import (BADGE_GAP, EXPORT_DPI, IMG_EXTS, LOW_PPI, MOD, MOD_LABE
                          PAGE_MARGIN, PAPER_SIZES, CANVAS_EXT, cut_dims,
                          DEFAULT_PAPER, paper_from_saved, pin_from_saved, paper_short,
                          default_pin, sizes_for)
+from .. import filters as filters_mod
 from .. import ring as ring_mod
 from ..imaging import Art, load_source, render_art
 from ..shapes import DEFAULT_SHAPE, ICON_RATIO, ONE_SIZE, SHAPES, canvas_points, contains, mask
 from ..layout import compute_layout, fill_order, first_free
-from ..pdf_export import build_pdf
+from ..pdf_export import build_pdf_pages
 from ..canvas_files import read_canvas_info
 from ..settings import (RECOVERY_PATH, default_canvases_dir, default_pdf_dir, load_settings,
                         save_settings, tidy_candidates, tidy_legacy)
@@ -52,11 +53,17 @@ from ..system_actions import print_pdf, reveal_folder
 from ..version import ART_CREDIT, version_text
 from . import mascot, smooth, theme as T
 from .crop_dialog import CropDialog
+from .buttons import Btn
+from .preview_dialog import PreviewDialog
+from .preview_setup import PreviewSetup
 from .dialogs import AboutDialog, messagebox, set_titlebar, set_window_icon
 from .dnd import DND_FILES, RootBase
 from .home_screen import HomeScreen
 from .cover import FULLSCREEN_MESSAGES, WINDOWED_MESSAGES, ThemeCover
 from .options_dialog import OptionsDialog
+from .page_strip import PageStrip
+from .screens import Screen
+from .help_screen import HelpScreen
 from .toast import Toasts
 from .tour import EDITOR_STEPS, HOME_STEPS, Tour
 from .size_guide import SizeGuide
@@ -64,19 +71,11 @@ from .widgets import Dropdown, InfoButton, FlatSlider, IconButton, StatTile, Tog
 
 
 AUTOSAVE_MS = 10000     # unsaved work is copied to the recovery file this often
-RECENT_MAX = 20         # how many recently opened canvases are remembered
-
-
-def _ring_from_saved(data):
-    """A saved ring [mm, "#rrggbb"] -> (mm, (r, g, b)); anything unreadable means no ring."""
-    try:
-        return float(data[0]), ring_mod.from_hex(str(data[1]))
-    except (TypeError, ValueError, IndexError, KeyError):
-        return None
+RECENT_MAX = 20         # how many recently opened projects are remembered
 
 
 def not_while_busy(fn):
-    """Ignore the call while a picture or canvas is still loading, so a second click can't
+    """Ignore the call while a picture or project is still loading, so a second click can't
     start a second job in the middle of the first.
     """
     @functools.wraps(fn)
@@ -89,7 +88,7 @@ def not_while_busy(fn):
 
 
 class BadgeApp(RootBase):
-    """The main window. It owns the canvas state (image placements, undo history, settings)
+    """The main window. It owns the project state (image placements, undo history, settings)
     and switches between the start screen and the editor.
     """
     def __init__(self):
@@ -129,12 +128,17 @@ class BadgeApp(RootBase):
         self.configure(bg=T.BG)          # the window itself: never the system's light grey
         self.editor = tk.Frame(self, bg=T.BG)
 
-        # ---- the canvas in memory ----
-        self.slots = {}          # slot index -> Art
+        # ---- the project in memory ----
+        self.slots = {}          # slot index -> Art (of the open page)
+        self.pages = []          # every page of the project; see _page_dict
+        self.page_i = 0          # the open page
         self.layout = None
         self.geo = None          # (scale, ox, oy, params)
         self.hover = None
         self.selected = None
+        self.select_mode = False       # ticking pins (to delete several at once)
+        self.checked = set()           # the ticked slots
+        self._clip = None              # the pin copied with Ctrl+C
         self.popup = None
         self.tour = None               # the guided tour that is running, if any
         self._morph = None             # the running theme change, if any
@@ -179,6 +183,7 @@ class BadgeApp(RootBase):
         self.v_guides = tk.BooleanVar(value=bool(s.get("guides", True)))
 
         # ---- build the screens and connect the events ----
+        self.pages = [self._page_dict("Page 1")]
         self._build_ui()
         self.home = HomeScreen(self)
         self._bind_shortcuts()
@@ -217,6 +222,8 @@ class BadgeApp(RootBase):
                     return "break"
                 if self._busy:
                     return "break"
+                if getattr(self, "_screen", None) is not None:
+                    return "break"            # a full page (Options, Preview...) is open
                 if home_ok or self.screen == "editor":
                     fn()
                 return "break"
@@ -225,7 +232,9 @@ class BadgeApp(RootBase):
                  ("s", self.save_canvas, False), ("Shift-S", self.save_canvas_as, False),
                  ("e", self.export_pdf, False), ("p", self.print_now, False),
                  ("z", self.undo, False), ("y", self.redo, False),
-                 ("Shift-Z", self.redo, False), ("h", self.go_home, False)]
+                 ("Shift-Z", self.redo, False), ("h", self.go_home, False),
+                 ("c", self.copy_pin, False), ("v", self.paste_pin, False),
+                 ("d", self.duplicate_pin, False), ("a", self.select_all_pins, False)]
         for key, fn, home_ok in table:
             self.bind(f"<{MOD}-{key}>", handler(fn, home_ok))
             if len(key) == 1:
@@ -237,6 +246,9 @@ class BadgeApp(RootBase):
                 self.bind(f"<{MOD}-{k}>", handler(fn, repeat=fn != self.reset_view))
         self.bind("<Delete>", lambda e: self._fresh_press("delete", e) and self.delete_selected(e))
         self.bind("<Escape>", self._on_escape)
+        for key, fn in (("<Return>", self.edit_pin_key), ("<p>", self.preview_pin_key),
+                        ("<F1>", self.open_help)):
+            self.bind(key, lambda e, fn=fn: self._plain_key(fn))
         self.bind("<F11>", lambda e: self._fresh_press("fullscreen", e) and self.toggle_fullscreen())
         self.bind("<KeyRelease>", self._key_released, add="+")
 
@@ -281,6 +293,8 @@ class BadgeApp(RootBase):
         """
         if self._dragging:
             self._cancel_drag()
+        elif self.select_mode:
+            self.toggle_select_mode()
         elif self.popup is not None:
             self.close_popup()
         elif self._is_full:
@@ -368,10 +382,11 @@ class BadgeApp(RootBase):
 
     @not_while_busy
     def open_options(self):
-        """Show the Options window (display mode, themes, canvases folder)."""
+        """Show the Options page (display mode, themes, projects folder) over whatever is open.
+        Its Return button goes back to the start screen or the project.
+        """
         self.close_popup()
-        dlg = OptionsDialog(self)
-        self.wait_window(dlg)
+        Screen.open(self, OptionsDialog)
 
     def open_size_guide(self):
         """Ozzie's pop-up sheet about finished pin sizes and the paper circles."""
@@ -385,8 +400,8 @@ class BadgeApp(RootBase):
                                      f"Art by {ART_CREDIT}"))
 
     def choose_canvases_folder(self, parent=None):
-        """Let the user pick a different canvases folder. Returns True if one was chosen."""
-        d = filedialog.askdirectory(title="Choose canvases folder",
+        """Let the user pick a different projects folder. Returns True if one was chosen."""
+        d = filedialog.askdirectory(title="Choose projects folder",
                                     initialdir=self.canvases_dir(), parent=parent or self)
         if not d:
             return False
@@ -407,7 +422,7 @@ class BadgeApp(RootBase):
         self.toasts.show("folder", name=os.path.basename(d.rstrip("/\\")) or d)
         return True
 
-    # ---- screens / theme / canvases folder ---------------------------------
+    # ---- screens / theme / projects folder ---------------------------------
     def _show(self, name):
         """Switch between the "home" and "editor" screens."""
         if self.tour:
@@ -494,9 +509,7 @@ class BadgeApp(RootBase):
         if self.screen == "home" or not self._confirm_discard():
             return
         self.close_popup()
-        self.slots.clear()
-        self._undo.clear()
-        self._redo.clear()
+        self._reset_pages()
         self.canvas_path = None
         self.dirty = False
         self._clear_recovery()
@@ -586,7 +599,7 @@ class BadgeApp(RootBase):
 
     def restore_defaults(self, done=None):
         """Put every option back to its default: full screen, the Oat Milk theme (with the
-        default dark theme for dark mode) and the standard canvases folder.
+        default dark theme for dark mode) and the standard projects folder.
         """
         self.light_theme, self.dark_theme = T.DEFAULT_LIGHT, T.DEFAULT_DARK
         self.v_dark.set(False)
@@ -627,13 +640,16 @@ class BadgeApp(RootBase):
         old_home.destroy()
         old_editor.destroy()
         self._show(showing)
+        scr = getattr(self, "_screen", None)
+        if scr is not None and scr.winfo_exists():
+            scr.lift()                           # an open page (Options) stays on top
         set_titlebar(self)
         if self._morph:
             self._morph.lift()
         self.toasts.raise_all()
 
     def canvases_dir(self):
-        """The folder canvases are kept in. It is created if needed, with the home folder as a
+        """The folder projects are kept in. It is created if needed, with the home folder as a
         fallback.
         """
         d = (self.settings.get("canvases_dir") or self.settings.get("projects_dir")
@@ -645,18 +661,18 @@ class BadgeApp(RootBase):
         return d
 
     def set_canvases_dir(self, d):
-        """Remember a new canvases folder."""
+        """Remember a new projects folder."""
         self.settings["canvases_dir"] = d
         save_settings(self.settings)
 
     def scan_canvases(self):
-        """Every canvas in the canvases folder, newest first."""
+        """Every project in the projects folder, newest first."""
         pattern = os.path.join(glob.escape(self.canvases_dir()), "*" + CANVAS_EXT)
         items = [i for i in map(read_canvas_info, glob.glob(pattern)) if i]
         return sorted(items, key=lambda i: i["mtime"], reverse=True)
 
     def _unique_canvas_path(self, name):
-        """A file path for a new canvas called ``name`` that doesn't overwrite another one
+        """A file path for a new project called ``name`` that doesn't overwrite another one
         ("My pins 2", ...). Characters Windows doesn't allow in file names are removed.
         """
         stem = re.sub(r'[\\/:*?"<>|]+', "", name).strip().rstrip(".") or "Untitled"
@@ -677,7 +693,7 @@ class BadgeApp(RootBase):
 
     @not_while_busy
     def open_path(self, path):
-        """Open a canvas chosen from the list on the start screen."""
+        """Open a project chosen from the list on the start screen."""
         if self._load_from(path):
             self._show("editor")
             self._opened(path)
@@ -708,44 +724,54 @@ class BadgeApp(RootBase):
 
         head = ttk.Frame(left)
         head.pack(fill="x", pady=(0, 10))
-        ttk.Label(head, text="Ozzie's Pin Studio", style="Title.TLabel").pack(side="left")
         self.btn_redo = IconButton(head, "redo", self.redo, f"Redo  ({MOD_LABEL}+Y)",
                                    on_tip=self._tip)
         self.btn_redo.pack(side="right")
         self.btn_undo = IconButton(head, "undo", self.undo, f"Undo  ({MOD_LABEL}+Z)",
                                    on_tip=self._tip)
         self.btn_undo.pack(side="right", padx=(0, 4))
-        self.btn_back = ttk.Button(left, text="←  Back to menu", style="Soft.TButton",
-                                   command=self.go_home)
-        self.btn_back.pack(fill="x", pady=(0, 6))
-        nav = self.nav_row = ttk.Frame(left)
+        ttk.Label(head, text="Ozzie's Pin Studio", style="Title.TLabel",
+                  font=("Georgia", 15, "bold")).pack(side="left")
+        nav = self.nav_row = tk.Frame(left, bg=T.BG)
         nav.pack(fill="x", pady=(0, 14))
-        ttk.Button(nav, text="Save", style="Soft.TButton",
-                   command=self.save_canvas).pack(side="left", expand=True, fill="x")
-        ttk.Button(nav, text="Options", style="Soft.TButton",
-                   command=self.open_options).pack(side="left", expand=True, fill="x", padx=(8, 0))
+        self.btn_back = Btn(nav, "Menu", self.go_home, kind="soft", icon="back", bg=T.BG, height=34, width=64)
+        self.btn_back.pack(side="left", expand=True, fill="x")
+        Btn(nav, "Save", self.save_canvas, kind="soft", bg=T.BG, height=34, width=54).pack(
+            side="left", expand=True, fill="x", padx=(6, 0))
+        Btn(nav, "Options", self.open_options, kind="soft", bg=T.BG, height=34, width=62).pack(
+            side="left", expand=True, fill="x", padx=(6, 0))
+        Btn(nav, "Help", self.open_help, kind="soft", bg=T.BG, height=34, width=54).pack(
+            side="left", expand=True, fill="x", padx=(6, 0))
 
-        f = make_card(left, "1 · Paper size")
-        self.card_paper = f.master
-        Dropdown(f, self.v_paper, list(PAPER_SIZES), icon="page", outer=T.CARD, fill=T.FIELD,
-                 width=262, family=self.base_font[0], align="left").pack(anchor="w")
+        # three simple steps: choose the pin and paper, add pictures, then preview / print
+        card = make_card(left, "1 · Your pins", desc="Pick the paper, the shape and the size.")
+        self.card_pin = card.master
+        dd = dict(outer=T.CARD, fill=T.FIELD, width=262, family=self.base_font[0], align="left")
+        f = self.card_paper = tk.Frame(card, bg=T.CARD)
+        f.pack(fill="x")
+        Dropdown(f, self.v_paper, list(PAPER_SIZES), icon="page", **dd).pack(anchor="w")
         self.paper_custom = ttk.Frame(f, style="Card.TFrame")
         for lbl, var in (("W", self.v_pw), ("H", self.v_ph)):
             ttk.Label(self.paper_custom, text=lbl, style="Card.TLabel").pack(side="left")
             ttk.Entry(self.paper_custom, textvariable=var, width=6).pack(side="left", padx=4)
         ttk.Label(self.paper_custom, text="mm", style="Muted.TLabel").pack(side="left")
 
-        f = make_card(left, "2 · Pin Configuration")
-        self.card_pin = f.master
-        InfoButton(f, self.open_size_guide, tip="Ozzie's size guide", on_tip=self._tip).place(
+        # pages after the first share its paper, so there the menu is swapped for a note
+        self.paper_lock = tk.Frame(card, bg=T.CARD)
+        self.paper_lock_lbl = tk.Label(self.paper_lock, bg=T.CARD, fg=T.MUTED, anchor="w",
+                                       justify="left", wraplength=262,
+                                       font=(self.base_font[0], 9))
+        self.paper_lock_lbl.pack(anchor="w", pady=(2, 0))
+        tk.Label(self.paper_lock, text="Every page shares page 1's paper.", bg=T.CARD, fg=T.MUTED,
+                 anchor="w", font=(self.base_font[0], 9)).pack(anchor="w")
+        f = self.card_paper_after = tk.Frame(card, bg=T.CARD)
+        f.pack(fill="x", pady=(8, 0))
+        InfoButton(card, self.open_size_guide, tip="Ozzie's size guide", on_tip=self._tip).place(
             relx=1.0, x=0, y=-4, anchor="ne")
-        Dropdown(f, self.v_shape, SHAPES, icon="shapes", outer=T.CARD, fill=T.FIELD,
-                 width=262, family=self.base_font[0],
-                 option_icon=self._shape_icon, align="left").pack(anchor="w")
+        Dropdown(f, self.v_shape, SHAPES, icon="shapes", option_icon=self._shape_icon, **dd).pack(
+            anchor="w")
         self.size_dd = Dropdown(f, self.v_pin, list(sizes_for(self.v_shape.get())), icon="badge",
-                                outer=T.CARD, fill=T.FIELD, width=262,
-                                family=self.base_font[0], option_icon=self._size_icon,
-                                align="left")
+                                option_icon=self._size_icon, **dd)
         self.size_dd.pack(anchor="w", pady=(8, 0))
         self.pin_custom = ttk.Frame(f, style="Card.TFrame")
         self.lbl_d = ttk.Label(self.pin_custom, text="Diameter", style="Card.TLabel")
@@ -758,27 +784,29 @@ class BadgeApp(RootBase):
         self.pin_note = ttk.Label(f, style="Muted.TLabel", wraplength=262, justify="left")
         self.pin_note.pack(anchor="w", pady=(6, 0))
 
-        f = make_card(left, "3 · Images")
+        f = make_card(left, "2 · Pictures",
+                      desc="Click a circle on the sheet to add pictures" + (
+                          " or drop files." if DND_FILES else "."))
         self.card_images = f.master
-        tip = "Click a pin to add images. Select several files to fill many pins at once."
-        if DND_FILES:
-            tip += " You can also drop image files onto the sheet."
-        ttk.Label(f, style="Muted.TLabel", justify="left", wraplength=250,
-                  text=tip).pack(anchor="w")
-        ttk.Button(f, text="Clear all", style="Soft.TButton",
-                   command=self.clear_all).pack(anchor="w", pady=(8, 0))
+        r = tk.Frame(f, bg=T.CARD)
+        r.pack(fill="x")
+        self.btn_select = Btn(r, "Select pins", self.toggle_select_mode, kind="soft",
+                              icon="check", bg=T.CARD, height=34)
+        self.btn_select.pack(side="left", expand=True, fill="x")
+        self.btn_clear_all = Btn(r, "Clear all", self.clear_all, kind="soft", bg=T.CARD, height=34)
+        self.btn_clear_all.pack(side="left", expand=True, fill="x", padx=(6, 0))
 
-        f = make_card(left, "Display")
-        r = ttk.Frame(f, style="Card.TFrame")
-        r.pack(fill="x", pady=3)
-        ttk.Label(r, text="Safe-area guide", style="Card.TLabel").pack(side="left")
-        Toggle(r, self.v_guides, bg=T.CARD).pack(side="right")
-        a = self.export_row = ttk.Frame(left)
+        f = make_card(left, "3 · Preview & print")
+        a = self.export_row = tk.Frame(f, bg=T.CARD)
         a.pack(fill="x")
-        ttk.Button(a, text="Export PDF", style="Accent.TButton",
-                   command=self.export_pdf).pack(side="left", expand=True, fill="x")
-        ttk.Button(a, text="Print", style="Accent.TButton",
-                   command=self.print_now).pack(side="left", expand=True, fill="x", padx=(8, 0))
+        Btn(a, "Preview pins", self.preview_many, kind="soft", icon="eye", bg=T.CARD,
+            height=36).pack(fill="x", pady=(0, 6))
+        b2 = tk.Frame(a, bg=T.CARD)
+        b2.pack(fill="x")
+        Btn(b2, "Export PDF", self.export_pdf, kind="accent", bg=T.CARD, height=36).pack(
+            side="left", expand=True, fill="x")
+        Btn(b2, "Print", self.print_now, kind="accent", bg=T.CARD, height=36).pack(
+            side="left", expand=True, fill="x", padx=(6, 0))
 
         # ---- right: stat tiles + sheet preview
         hdr = self.stat_row = ttk.Frame(right)
@@ -792,7 +820,10 @@ class BadgeApp(RootBase):
         for c, tile in enumerate((self.t_sheet, self.t_pins, self.t_filled)):
             tile.grid(row=0, column=c, sticky="nsew", padx=(0 if c == 0 else 8, 0))
 
+        self._build_select_bar(right)
         self._build_zoom_bar(right)
+        self.strip = PageStrip(right, self)
+        self.strip.pack(side="bottom", fill="x", pady=(10, 0))
         self.cv = tk.Canvas(right, bg=T.BLUSH, highlightthickness=0)
         self.cv.pack(fill="both", expand=True, pady=(10, 0))
         self.cv.bind("<Configure>", lambda e: self.schedule_redraw())
@@ -813,6 +844,8 @@ class BadgeApp(RootBase):
         if DND_FILES:
             self.cv.drop_target_register(DND_FILES)
             self.cv.dnd_bind("<<Drop>>", self.on_drop)
+        self.strip.refresh()
+        self._sync_paper_lock()
 
     # ---- status bar -----------------------------------------------------------
     def _idle_text(self):
@@ -840,6 +873,14 @@ class BadgeApp(RootBase):
 
     # ---- settings helpers ---------------------------------------------------
     @staticmethod
+    def _fnum(text, default):
+        """Like _num for a plain string."""
+        try:
+            return float(str(text).replace(",", "."))
+        except ValueError:
+            return default
+
+    @staticmethod
     def _num(var, default):
         """Read a number from a text field. A comma counts as the decimal mark, and anything
         that isn't a number gives ``default``.
@@ -850,7 +891,7 @@ class BadgeApp(RootBase):
             return default
 
     def _on_setting(self, *_):
-        """A setting changed: redraw the sheet and mark the canvas as having unsaved changes.
+        """A setting changed: redraw the sheet and mark the project as having unsaved changes.
         """
         self.schedule_redraw()
         if not self._loading:
@@ -937,32 +978,44 @@ class BadgeApp(RootBase):
             else:
                 self.pin_note.config(text=f"{data[2]} · prints on {cw:g} × {ch:g} mm paper")
 
-    def _params(self):
+    def _params(self, page=None):
         """Paper width / height and the pin's sizes in mm, with sensible minimums so a typo
         can't break the layout. w x h is the paper shape that is printed and cut, fw x fh the
         finished pin, ins the edge between them that wraps around the back, and d the longest
-        side of the paper shape.
+        side of the paper shape. For the open page the boxes on the left are read; for another
+        page (a dict from self.pages) its saved settings are. The paper is the project's.
         """
-        shape = self.v_shape.get()
-        fw = max(1.0, self._num(self.v_d, 32))
+        if page is None:
+            shape = self.v_shape.get()
+            fw = max(1.0, self._num(self.v_d, 32))
+            fh_raw = self._num(self.v_h, fw)
+        else:
+            shape = page["shape"]
+            fw = max(1.0, self._fnum(page["d"], 32))
+            fh_raw = self._fnum(page["h"], fw)
         if shape in ("Round", "Square"):
             fh = fw
         elif shape == "Triangle":
             fh = fw * 0.866
         else:
-            fh = max(1.0, self._num(self.v_h, fw))
+            fh = max(1.0, fh_raw)
         cw, ch = cut_dims(shape, fw, fh)
         return dict(pw=max(10.0, self._num(self.v_pw, 210)),
                     ph=max(10.0, self._num(self.v_ph, 297)),
                     shape=shape, w=cw, h=ch, fw=fw, fh=fh, fin=fw, d=max(cw, ch),
                     ins=(cw - fw) / 2)
 
+    @staticmethod
+    def _layout_for(p):
+        """Where the pins go on the paper for the parameters ``p`` (see _params)."""
+        return compute_layout(p["pw"], p["ph"], p["w"], PAGE_MARGIN, BADGE_GAP,
+                              p["shape"], p["h"])
+
     def compute(self):
         """Work out the layout for the current settings. Returns the parameters that were used.
         """
         p = self._params()
-        self.layout = compute_layout(p["pw"], p["ph"], p["w"], PAGE_MARGIN, BADGE_GAP,
-                                     p["shape"], p["h"])
+        self.layout = self._layout_for(p)
         return p
 
     def _store_settings(self):
@@ -995,7 +1048,7 @@ class BadgeApp(RootBase):
 
     # ---- undo / dirty state -------------------------------------------------
     def _update_title(self):
-        """Window title: the canvas name, with a * when there are unsaved changes."""
+        """Window title: the project name, with a * when there are unsaved changes."""
         if self.screen == "home":
             self.title("Ozzie's Pin Studio")
             return
@@ -1003,13 +1056,13 @@ class BadgeApp(RootBase):
         self.title(f"{name}{'*' if self.dirty else ''} — Ozzie's Pin Studio")
 
     def _mark_dirty(self):
-        """Note that the canvas has unsaved changes."""
+        """Note that the project has unsaved changes."""
         if not self.dirty:
             self.dirty = True
             self._update_title()
 
     def _mark_clean(self):
-        """Note that the canvas was just saved."""
+        """Note that the project was just saved."""
         self.dirty = False
         self._clear_recovery()
         self._update_title()
@@ -1032,7 +1085,7 @@ class BadgeApp(RootBase):
 
     def _push_undo(self):
         """Call this right before changing anything. It remembers the current state (up to 60
-        steps) and marks the canvas as changed.
+        steps) and marks the project as changed.
         """
         self._undo.append(self._snapshot())
         del self._undo[:-60]
@@ -1067,6 +1120,206 @@ class BadgeApp(RootBase):
         self._sync_undo_buttons()
         self.schedule_redraw()
         self.set_status("Redone")
+
+    # ---- pages -------------------------------------------------------------
+    # A project is a list of pages. The paper (size and orientation) belongs to the project;
+    # every page has its own pin shape and size, its own pins and its own undo history. The
+    # boxes on the left and self.slots always belong to the open page; _stash() copies them
+    # back into self.pages before anything looks at the other pages.
+    def _reset_pages(self):
+        """Forget every page: one empty "Page 1" with the pin settings now in the boxes."""
+        self.slots, self._undo, self._redo = {}, [], []
+        self.pages = [self._page_dict("Page 1")]
+        self.pages[0].update(slots=self.slots, undo=self._undo, redo=self._redo)
+        self.page_i = 0
+        self.checked = set()
+
+    def _page_dict(self, name, slots=None):
+        """A page with the pin settings that are in the boxes now."""
+        return dict(name=name, shape=self.v_shape.get(), pin=self.v_pin.get(),
+                    d=self.v_d.get(), h=self.v_h.get(), slots=dict(slots or {}),
+                    undo=[], redo=[])
+
+    def _stash(self):
+        """Save the open page's state into its entry in self.pages."""
+        if not self.pages:
+            return
+        self.pages[self.page_i].update(
+            shape=self.v_shape.get(), pin=self.v_pin.get(), d=self.v_d.get(),
+            h=self.v_h.get(), slots=self.slots, undo=self._undo, redo=self._redo)
+
+    def _set_pin_boxes(self, shape, pin, d, h):
+        """Put a page's pin shape and size into the boxes on the left (the caller has
+        switched _loading on so this doesn't count as a change).
+        """
+        if shape not in SHAPES:
+            shape = DEFAULT_SHAPE
+        pin = pin_from_saved(pin, shape)
+        self._loading_shape = True
+        try:
+            self.v_shape.set(shape)
+            self.v_pin.set(pin)
+        finally:
+            self._loading_shape = False
+        self._shape_changed(keep=True)
+        if sizes_for(shape)[pin] is None:
+            self.v_d.set(str(d))
+            self.v_h.set(str(h))
+
+    def _open_page(self, i):
+        """Make page ``i`` the open one: its pin settings, pins and undo history."""
+        pg = self.pages[i]
+        self.close_popup()
+        was, self._loading = self._loading, True
+        try:
+            self.page_i = i
+            self._set_pin_boxes(pg["shape"], pg["pin"], pg["d"], pg["h"])
+            self.slots, self._undo, self._redo = pg["slots"], pg["undo"], pg["redo"]
+        finally:
+            self._loading = was
+        self.checked = set()
+        self.selected = None
+        self._zoom, self._pan = 1.0, (0.0, 0.0)
+        self._sync_paper_lock()
+        self.redraw()
+        self.strip.refresh()
+
+    def _sync_paper_lock(self):
+        """The paper is chosen on page 1 and shared by all pages, so on the later pages the
+        paper menu is replaced by a note.
+        """
+        if self.page_i == 0:
+            self.paper_lock.pack_forget()
+            self.card_paper.pack(fill="x", before=self.card_paper_after)
+        else:
+            self.card_paper.pack_forget()
+            short = paper_short(self.v_paper.get())
+            self.paper_lock_lbl.config(text=f"Paper: {short}")
+            self.paper_lock.pack(fill="x", before=self.card_paper_after)
+
+    @not_while_busy
+    def goto_page(self, i):
+        """Open page ``i``."""
+        if i == self.page_i or not 0 <= i < len(self.pages):
+            return
+        self._stash()
+        self._open_page(i)
+        self.set_status(f"{self.pages[i]['name']}")
+
+    @not_while_busy
+    def add_page(self):
+        """A new empty page after the open one, with the same pin shape and size (change them
+        on that page if you like).
+        """
+        self._stash()
+        names = {p["name"] for p in self.pages}
+        n = len(self.pages) + 1
+        while f"Page {n}" in names:
+            n += 1
+        self.pages.insert(self.page_i + 1, self._page_dict(f"Page {n}"))
+        self._mark_dirty()
+        self._open_page(self.page_i + 1)
+
+    def duplicate_page(self, i):
+        """A copy of page ``i`` (settings and pins) right after it."""
+        self._stash()
+        src = self.pages[i]
+        cp = dict(src, name=self._copy_name(src["name"]),
+                  slots={k: a.copy() for k, a in src["slots"].items()}, undo=[], redo=[])
+        self.pages.insert(i + 1, cp)
+        self._mark_dirty()
+        self._open_page(i + 1)
+
+    def _copy_name(self, name):
+        """'Page 2 copy', 'Page 2 copy 2'... whichever isn't taken."""
+        names = {p["name"] for p in self.pages}
+        out, n = f"{name} copy", 2
+        while out in names:
+            out = f"{name} copy {n}"
+            n += 1
+        return out
+
+    def delete_page(self, i):
+        """Remove page ``i`` (asking first if it has pins). A project keeps at least one."""
+        if len(self.pages) < 2:
+            self.set_status("A project needs at least one page")
+            return
+        self._stash()
+        pg = self.pages[i]
+        if pg["slots"] and not messagebox.askyesno(
+                "Delete this page?",
+                f"“{pg['name']}” has {len(pg['slots'])} pin{'s' if len(pg['slots']) != 1 else ''}"
+                " on it. They will go away with the page.",
+                parent=self, yes="Delete page", no="Keep it"):
+            return
+        cur = self.pages[self.page_i]
+        del self.pages[i]
+        self._mark_dirty()
+        self._open_page(min(i, len(self.pages) - 1) if cur is pg
+                        else next(k for k, p in enumerate(self.pages) if p is cur))
+        self.set_status(f"Deleted {pg['name']}")
+
+    def rename_page(self, i):
+        """Ask for a new name for page ``i``."""
+        name = messagebox.askstring("Rename page", "What shall we call this page?",
+                                    initialvalue=self.pages[i]["name"], parent=self)
+        if name and name.strip() and name.strip() != self.pages[i]["name"]:
+            self.pages[i]["name"] = name.strip()[:40]
+            self._mark_dirty()
+            self.strip.refresh()
+
+    def move_page(self, i, step):
+        """Move page ``i`` one place left (-1) or right (+1); it stays the open page if it was."""
+        j = i + step
+        if not 0 <= j < len(self.pages):
+            return
+        self._stash()
+        cur = self.pages[self.page_i]
+        self.pages[i], self.pages[j] = self.pages[j], self.pages[i]
+        self.page_i = next(k for k, p in enumerate(self.pages) if p is cur)
+        self._mark_dirty()
+        self._sync_paper_lock()
+        self.redraw()
+        self.strip.refresh()
+
+    def page_menu(self, i, e):
+        """The little menu of a page card."""
+        m = tk.Menu(self, tearoff=0, bg=T.CARD, fg=T.TEXT, activebackground=T.TEAL,
+                    activeforeground=T.ON_PRIMARY, bd=0, relief="flat",
+                    font=(self.base_font[0], 10))
+        m.add_command(label="Rename…", command=lambda: self.rename_page(i))
+        m.add_command(label="Duplicate page", command=lambda: self.duplicate_page(i))
+        m.add_separator()
+        m.add_command(label="Move left", command=lambda: self.move_page(i, -1),
+                      state="normal" if i > 0 else "disabled")
+        m.add_command(label="Move right", command=lambda: self.move_page(i, 1),
+                      state="normal" if i < len(self.pages) - 1 else "disabled")
+        m.add_separator()
+        m.add_command(label="Delete page", command=lambda: self.delete_page(i),
+                      state="normal" if len(self.pages) > 1 else "disabled")
+        try:
+            m.tk_popup(e.x_root, e.y_root)
+        finally:
+            m.grab_release()
+
+    def page_summary(self, i):
+        """(layout, params, filled place numbers) of page ``i``, for its card in the strip."""
+        if i == self.page_i:
+            self._stash()
+        pg = self.pages[i]
+        p = self._params(pg)
+        L = self._layout_for(p)
+        n = len(L["points"])
+        return L, p, {k for k in pg["slots"] if k < n}
+
+    def page_detail(self, i, p, n, filled):
+        """The small line on a page's card: its pin and how many places are filled."""
+        pg = self.pages[i]
+        if p["shape"] in ("Round", "Square", "Triangle") or abs(p["fw"] - p["fh"]) < 0.05:
+            size = f"{p['fw']:g} mm"
+        else:
+            size = f"{p['fw']:g}×{p['fh']:g}"
+        return f"{pg['shape']} {size} · {filled}/{n}"
 
     # ---- slots -------------------------------------------------------------
     def _n(self):
@@ -1122,7 +1375,7 @@ class BadgeApp(RootBase):
         if self._press is None:
             return
         src, x0, y0 = self._press
-        if src is None or src not in self.slots or not self.geo:
+        if src is None or src not in self.slots or not self.geo or self.select_mode:
             return
         if not self._dragging:
             if abs(e.x - x0) < self.DRAG_PX and abs(e.y - y0) < self.DRAG_PX:
@@ -1237,6 +1490,11 @@ class BadgeApp(RootBase):
         idx = self.hit(e.x, e.y)
         if idx is None:
             return
+        if self.select_mode:
+            if idx in self.slots:
+                self.checked ^= {idx}
+                self._selection_changed()
+            return
         if idx in self.slots:
             self.show_popup(idx)
         else:
@@ -1251,6 +1509,10 @@ class BadgeApp(RootBase):
                 return
         except (KeyError, tk.TclError):
             pass
+        if getattr(self, "_screen", None) is not None:
+            return
+        if self.select_mode and self.checked:
+            return self.delete_checked()
         idx = self.hover if self.hover in self.slots else self.selected
         if idx is not None and idx in self.slots:
             self.close_popup()
@@ -1258,7 +1520,7 @@ class BadgeApp(RootBase):
 
     # ---- floating Clear / Modify buttons ------------------------------------
     def show_popup(self, idx):
-        """Show the little Clear / Modify box next to circle ``idx``."""
+        """Show the little Edit / Preview / Remove box next to circle ``idx``."""
         self.close_popup()
         self.selected = idx
         s, ox, oy, p = self.geo
@@ -1269,24 +1531,37 @@ class BadgeApp(RootBase):
         self._pin_item(self.cv, x, y, w,
                             outline=T.SELECT_RING, width=3, tags="selected")
 
-        frame = tk.Frame(self.cv, bg=T.POPUP_EDGE)
-        inner = ttk.Frame(frame, style="Card.TFrame", padding=(8, 8))
-        inner.pack(padx=1, pady=1)
-        ttk.Button(inner, text="Clear", style="Soft.TButton",
-                   command=lambda: self._popup_action(self.clear_slot, idx)).pack(side="left")
-        ttk.Button(inner, text="Modify", style="Accent.TButton",
-                   command=lambda: self._popup_action(self.modify_slot, idx)).pack(
-            side="left", padx=(8, 0))
+        # a floating pill: soft shadow, no hard outline, flat items; Remove sits apart in red
+        frame = tk.Frame(self.cv, bg=T.CARD)
+        items = (("Edit", self.modify_slot, "accent", "image", 82),
+                 ("Preview", self.preview_slot, "tool", "eye", 100),
+                 ("Duplicate", self.duplicate_slot, "tool", "plus", 112),
+                 None,
+                 ("Remove", self.clear_slot, "toolx", "minus", 98))
+        for it in items:
+            if it is None:
+                tk.Frame(frame, bg=T.BORDER, width=1, height=22).pack(side="left", padx=(6, 6))
+                continue
+            label, fn, kind, icon, bw = it
+            Btn(frame, label, lambda fn=fn: self._popup_action(fn, idx), kind=kind, icon=icon,
+                bg=T.CARD, width=bw, height=34, pill=True).pack(
+                side="left", padx=(0 if label == "Edit" else 2, 0))
         frame.update_idletasks()
-        pw, ph = frame.winfo_reqwidth(), frame.winfo_reqheight()
+        fw, fh = frame.winfo_reqwidth(), frame.winfo_reqheight()
+        padx, pady = 8, 7
+        pw, ph = fw + 2 * padx, fh + 2 * pady
+        card, halo = smooth.floating_card(pw, ph, T.CARD, T._mix(T.CARD, T.TEXT, 0.12),
+                                          radius=ph // 2)
         cw, ch = self.cv.winfo_width(), self.cv.winfo_height()
         px = min(max(x - pw / 2, 6), max(6, cw - pw - 6))
-        py = y - w / 2 - ph - 8                    # above the circle...
+        py = y - w / 2 - ph - 10                   # above the circle...
         if py < 6:
-            py = y + w / 2 + 8                     # ...or below if there's no room
+            py = y + w / 2 + 10                    # ...or below if there's no room
         py = min(py, max(6, ch - ph - 6))
+        self._popup_img = card
         self.popup = frame
-        self.cv.create_window(px, py, anchor="nw", window=frame, tags="popup")
+        self.cv.create_image(px - halo, py - halo, anchor="nw", image=card, tags="popup")
+        self.cv.create_window(px + padx, py + pady, anchor="nw", window=frame, tags="popup")
 
     def close_popup(self):
         """Remove the popup and the selection ring, if there are any."""
@@ -1381,7 +1656,7 @@ class BadgeApp(RootBase):
                 break
             if dlg.result is None:
                 continue
-            zoom, cx, cy, angle, copies, flip, ring = dlg.result
+            zoom, cx, cy, angle, copies, flip, ring, filt = dlg.result
             if start is not None and start not in occupied:
                 s, start = start, None
             else:
@@ -1391,7 +1666,7 @@ class BadgeApp(RootBase):
                 self._push_undo()
                 pushed = True
             for i in fill_order(n, occupied, s, copies):
-                self.slots[i] = Art(source, zoom, cx, cy, angle, flip, ring)
+                self.slots[i] = Art(source, zoom, cx, cy, angle, flip, ring, filt)
             placed += copies
             self.redraw()
         if placed:
@@ -1405,14 +1680,209 @@ class BadgeApp(RootBase):
         if art is None:
             return
         p = self._params()
-        dlg = CropDialog(self, art.source, p, max_copies=0, art=art, title="Modify crop")
+        dlg = CropDialog(self, art.source, p, max_copies=0, art=art, title="Edit pin")
         self.wait_window(dlg)
         if dlg.result is not None:
             self._push_undo()
             art.zoom, art.cx, art.cy, art.angle = dlg.result[:4]
             art.flip = dlg.result[5]
             art.ring = dlg.result[6]
+            art.filter = dlg.result[7]
             self.schedule_redraw()
+
+    def _preview_pool(self):
+        """Every pin on the sheet that could go in a preview: ([(label, Art)], [slot indexes])."""
+        n = self._n()
+        idxs = sorted(i for i in self.slots if i < n)
+        return [(f"Pin {i + 1}", self.slots[i]) for i in idxs], idxs
+
+    def preview_slot(self, idx):
+        """Show one pin (and, if wanted, more of them) in a realistic scene."""
+        pool, idxs = self._preview_pool()
+        if idx in idxs:
+            Screen.open(self, PreviewDialog, pool, [idxs.index(idx)], self._params(), single=True)
+
+    def preview_many(self):
+        """Show every pin on the sheet (up to ten) as one bundle."""
+        pool, idxs = self._preview_pool()
+        if not pool:
+            messagebox.showinfo("Preview pins", "Add at least one image to a pin first.", parent=self)
+            return
+        Screen.open(self, PreviewSetup, pool, self._params())
+
+    def _preview_title(self):
+        return ""
+
+    # ---- copy, duplicate, paste -------------------------------------------
+    def _typing(self):
+        """True while the person is typing in a text field (letters then belong to the field)."""
+        try:
+            return isinstance(self.focus_get(), (tk.Entry, ttk.Entry, ttk.Spinbox, ttk.Combobox))
+        except (KeyError, tk.TclError):
+            return False
+
+    def _plain_key(self, fn):
+        """A key with no Ctrl: only in the editor, with no page open and not while typing."""
+        if (self.screen != "editor" or self._busy or self._typing()
+                or getattr(self, "_screen", None) is not None):
+            return None
+        fn()
+        return "break"
+
+    def _pin_target(self):
+        """The pin the keys act on: the one under the mouse, else the selected one."""
+        idx = self.hover if self.hover in self.slots else self.selected
+        return idx if idx in self.slots else None
+
+    def _first_free(self, prefer=None):
+        """An empty circle on the sheet: ``prefer`` if it is empty, else the first one."""
+        n = self._n()
+        if prefer is not None and prefer < n and prefer not in self.slots:
+            return prefer
+        return next((i for i in range(n) if i not in self.slots), None)
+
+    def edit_pin_key(self):
+        """Enter: crop / edit the pin under the mouse."""
+        idx = self._pin_target()
+        if idx is not None:
+            self.close_popup()
+            self.modify_slot(idx)
+
+    def preview_pin_key(self):
+        """P: preview the pin under the mouse."""
+        idx = self._pin_target()
+        if idx is not None:
+            self.close_popup()
+            self.preview_slot(idx)
+
+    def copy_pin(self):
+        """Ctrl+C / Copy: remember the ticked pins (or the pin under the mouse); Ctrl+V /
+        Paste puts them into empty circles.
+        """
+        if self.select_mode and self.checked:
+            idxs = sorted(i for i in self.checked if i in self.slots)
+        else:
+            t = self._pin_target()
+            idxs = [] if t is None else [t]
+        if not idxs:
+            return
+        self._clip = [self.slots[i].copy() for i in idxs]
+        k = len(idxs)
+        self.toasts.show(f"{k} pin{'s' if k != 1 else ''} copied",
+                         body=f"Paste {'them' if k != 1 else 'it'} into empty spots with "
+                              f"{MOD_LABEL}+V or the Paste button.")
+        if self.select_mode:
+            self._update_sel_ui()
+
+    def paste_pin(self):
+        """Ctrl+V / Paste: fill the empty circles, in order, with the copied pins."""
+        if not self._clip:
+            return
+        free = [i for i in range(self._n()) if i not in self.slots]
+        if len(self._clip) == 1 and self.hover in free:
+            free = [self.hover]                     # one pin goes where the mouse is
+        if not free:
+            self.toasts.show("No empty spot", body="Every circle on this sheet is taken.")
+            return
+        put = list(zip(free, self._clip))
+        self.close_popup()
+        self._push_undo()
+        for i, art in put:
+            self.slots[i] = art.copy()
+        self.schedule_redraw()
+        k, total = len(put), len(self._clip)
+        body = "Undo takes them back." if k == total else (
+            f"Only {k} of {total} fit: the sheet is full.")
+        self.toasts.show(f"{k} pin{'s' if k != 1 else ''} pasted", body=body,
+                         action=("Undo", self.undo))
+
+    def duplicate_pin(self):
+        """Ctrl+D: copy the pin under the mouse into the next empty circle."""
+        idx = self._pin_target()
+        if idx is not None:
+            self.duplicate_slot(idx)
+
+    def duplicate_slot(self, idx):
+        """Copy the pin in circle ``idx`` into the first empty circle."""
+        if idx in self.slots:
+            self._add_copy(self.slots[idx].copy(), None)
+
+    def _add_copy(self, art, prefer):
+        spot = self._first_free(prefer)
+        if spot is None:
+            self.toasts.show("No empty spot", body="Every circle on this sheet is taken.")
+            return
+        self.close_popup()
+        self._push_undo()
+        self.slots[spot] = art.copy()
+        self.schedule_redraw()
+        self.toasts.show(f"Pin copied to spot {spot + 1}", body="Undo takes it back.",
+                         action=("Undo", self.undo))
+
+    # ---- ticking several pins to delete them -----------------------------
+    def toggle_select_mode(self):
+        """Select pins on / off. While on, a click ticks a pin instead of opening its box."""
+        self.select_mode = not self.select_mode
+        self.checked.clear()
+
+        self.close_popup()
+        self.btn_select.text = "Done" if self.select_mode else "Select pins"
+        self.btn_select.kind = "accent" if self.select_mode else "soft"
+        self.btn_select._paint()
+        if self.select_mode:
+            self.sel_bar.pack(fill="x", pady=(10, 0), after=self.stat_row)
+        else:
+            self.sel_bar.pack_forget()
+        self._selection_changed()
+
+    def select_all_pins(self):
+        """Ctrl+A / All: tick every pin on the sheet."""
+        if not self.select_mode:
+            self.toggle_select_mode()
+        n = self._n()
+        self.checked = {i for i in self.slots if i < n}
+        self._selection_changed()
+
+    def select_none_pins(self):
+        """None: un-tick every pin."""
+        self.checked.clear()
+        self._selection_changed()
+
+    def _update_sel_ui(self):
+        """Counts on the selection panel: how many are ticked, what Copy / Paste / Delete do."""
+        k, c = len(self.checked), len(self._clip or ())
+        self.sel_lbl.config(text=f"{k} selected" if k else "Click pins to select them")
+        for btn, text, on in ((self.btn_copy_sel, f"Copy ({k})" if k else "Copy", k > 0),
+                              (self.btn_paste_sel, f"Paste ({c})" if c else "Paste", c > 0),
+                              (self.btn_del_sel, f"Delete ({k})" if k else "Delete", k > 0)):
+            btn.text = text
+            btn.configure(state="normal" if on else "disabled")
+
+    def _selection_changed(self):
+        self._update_sel_ui()
+        self.schedule_redraw()
+
+    def delete_checked(self):
+        """Remove every ticked pin in one undoable step."""
+        gone_idx = sorted(i for i in self.checked if i in self.slots)
+        if not gone_idx:
+            self.bell()
+            return
+        self._push_undo()
+        gone = [(self.slots.pop(i), self._circle_box(i)[:2]) for i in gone_idx] if self.geo else []
+        for i in gone_idx:
+            self.slots.pop(i, None)
+        self.checked.clear()
+        self._selection_changed()
+        self._redraw_then_fade(gone)
+        k = len(gone_idx)
+        self.toasts.show(f"{k} pin{'s' if k != 1 else ''} removed", body="Undo brings them back.",
+                         action=("Undo", self.undo))
+
+    def open_help(self):
+        """Help / F1: the list of keyboard shortcuts."""
+        self.close_popup()
+        Screen.open(self, HelpScreen)
 
     def clear_slot(self, idx):
         """Remove the image from one circle (can be undone)."""
@@ -1480,6 +1950,9 @@ class BadgeApp(RootBase):
         p = self.compute()
         L = self.layout
         W, H = L["page_w"], L["page_h"]
+        if self.select_mode:                     # undo / redo / removal may have emptied ticked spots
+            self.checked = {i for i in self.checked if i in self.slots and i < len(L["points"])}
+            self._update_sel_ui()
         cv = self.cv
         cv.delete("all")
         self.hover = None
@@ -1529,13 +2002,27 @@ class BadgeApp(RootBase):
             cv.create_image(x, y, image=self._preview_image(art, p, s))
             self._pin_item(cv, x, y, w, outline=T.PIN_EDGE)
             if guides and face:
-                cv.create_polygon(canvas_points(p["shape"], p["fw"], p["fh"], x, y, s),
-                                  outline=T.GUIDE, dash=(3, 3), fill="")
+                gp = canvas_points(p["shape"], p["fw"], p["fh"], x, y, s)
+                # a white line under a dark dash, so the ring shows on light and dark pictures
+                cv.create_polygon(gp, outline="white", width=3, fill="")
+                cv.create_polygon(gp, outline=T.GUIDE_INK, width=2, dash=(7, 5), fill="")
             for (x1, y1, x2, y2) in ((x, y - hh / 2 - off, x, y - hh / 2 - off - tick),
                                       (x, y + hh / 2 + off, x, y + hh / 2 + off + tick),
                                       (x - w / 2 - off, y, x - w / 2 - off - tick, y),
                                       (x + w / 2 + off, y, x + w / 2 + off + tick, y)):
                 cv.create_line(x1, y1, x2, y2, fill=T.TICK)
+            if self.select_mode:
+                on = i in self.checked
+                if on:
+                    self._pin_item(cv, x, y, w, outline=T.TEAL, width=4)
+                r = max(8, min(w, hh) * 0.11)
+                bx, by = x - w * 0.34, y - hh * 0.34
+                cv.create_oval(bx - r, by - r, bx + r, by + r, width=2,
+                               fill=T.TEAL if on else "white", outline=T.TEAL if on else T.TEXT)
+                if on:
+                    cv.create_line(bx - r * .45, by, bx - r * .1, by + r * .4, bx + r * .5, by - r * .4,
+                                   fill="white", width=max(2, int(r * .22)), capstyle="round",
+                                   joinstyle="round")
             # A small orange "!" in the corner of images that would print soft.
             if self._ppi(art, p) < LOW_PPI:
                 r = max(6, min(w, hh) * 0.09)
@@ -1701,6 +2188,34 @@ class BadgeApp(RootBase):
     # ---- zoom bar and zoom HUD ------------------------------------------------
     HUD_HOLD, HUD_FADE = 0.75, 0.35          # seconds the zoom HUD stays, then fades
 
+    def _build_select_bar(self, parent):
+        """The bar above the sheet while ticking pins: a count, All / None, then Copy, Paste,
+        Delete and Done. Hidden until Select pins is pressed.
+        """
+        edge = self.sel_bar = tk.Frame(parent, bg=T.BORDER)
+        bar = tk.Frame(edge, bg=T.CARD)
+        bar.pack(fill="x", padx=1, pady=1)
+        row = tk.Frame(bar, bg=T.CARD)
+        row.pack(fill="x", padx=10, pady=8)
+        self.sel_lbl = tk.Label(row, bg=T.CARD, fg=T.TEXT, font=(self.base_font[0], 10, "bold"))
+        self.sel_lbl.pack(side="left", padx=(4, 10))
+        Btn(row, "All", self.select_all_pins, kind="tool", bg=T.CARD, height=32, width=46,
+            pill=True).pack(side="left")
+        Btn(row, "None", self.select_none_pins, kind="tool", bg=T.CARD, height=32, width=56,
+            pill=True).pack(side="left", padx=(2, 0))
+        Btn(row, "Done", self.toggle_select_mode, kind="accent", icon="check", bg=T.CARD,
+            height=32, width=84, pill=True).pack(side="right")
+        self.btn_del_sel = Btn(row, "Delete", self.delete_checked, kind="toolx", icon="minus",
+                               bg=T.CARD, height=32, width=104, pill=True)
+        self.btn_del_sel.pack(side="right", padx=(0, 6))
+        tk.Frame(row, bg=T.BORDER, width=1, height=20).pack(side="right", padx=8)
+        self.btn_paste_sel = Btn(row, "Paste", self.paste_pin, kind="tool", icon="image",
+                                 bg=T.CARD, height=32, width=96, pill=True)
+        self.btn_paste_sel.pack(side="right")
+        self.btn_copy_sel = Btn(row, "Copy", self.copy_pin, kind="tool", icon="plus", bg=T.CARD,
+                                height=32, width=88, pill=True)
+        self.btn_copy_sel.pack(side="right", padx=(0, 2))
+
     def _build_zoom_bar(self, parent):
         """The strip under the sheet: a hint on the left; on the right  -  [slider] +  100%  Fit.
         The slider works on a log scale, so every step feels the same size.
@@ -1708,8 +2223,11 @@ class BadgeApp(RootBase):
         bar = self.zoom_row = tk.Frame(parent, bg=T.BG)
         bar.pack(side="bottom", fill="x", pady=(8, 0))
         fam = self.base_font[0]
-        tk.Label(bar, text=f"{MOD_LABEL} + scroll to zoom   ·   {MOD_LABEL} + drag or Space + "
-                           "drag to move", bg=T.BG, fg=T.MUTED, font=(fam, 9)).pack(side="left")
+        Toggle(bar, self.v_guides, bg=T.BG).pack(side="left")
+        tk.Label(bar, text="Safe area", bg=T.BG, fg=T.TEXT, font=(fam, 10)).pack(
+            side="left", padx=(6, 18))
+        tk.Label(bar, text=f"{MOD_LABEL} + scroll to zoom   ·   Space + drag to move", bg=T.BG,
+                 fg=T.MUTED, font=(fam, 9)).pack(side="left")
 
         def step_btn(text, cmd):
             lbl = tk.Label(bar, text=text, bg=T.BG, fg=T.TEAL, cursor="hand2", width=2,
@@ -1977,9 +2495,9 @@ class BadgeApp(RootBase):
             raise box["error"]
         return box.get("value")
 
-    # ---- recent canvases ---------------------------------------------------------
+    # ---- recent projects ---------------------------------------------------------
     def recent_paths(self):
-        """Canvases opened or saved lately, most recent first."""
+        """Projects opened or saved lately, most recent first."""
         return [p for p in self.settings.get("recent", []) if isinstance(p, str)]
 
     def _remember_recent(self, path):
@@ -1991,7 +2509,7 @@ class BadgeApp(RootBase):
         save_settings(self.settings)
 
     def forget_recent(self, path):
-        """Take a canvas out of the recent list (it was deleted)."""
+        """Take a project out of the recent list (it was deleted)."""
         key = os.path.normcase(os.path.abspath(path))
         self.settings["recent"] = [p for p in self.recent_paths()
                                    if os.path.normcase(p) != key]
@@ -2000,7 +2518,7 @@ class BadgeApp(RootBase):
     # ---- autosave and crash recovery -----------------------------------------------
     def _autosave(self):
         """Copy the unsaved work to the recovery file. Returns True if something was
-        written. It never touches the real canvas file, the title or the "unsaved" mark.
+        written. It never touches the real project file, the title or the "unsaved" mark.
         """
         if not (self.dirty and self.slots):
             return False
@@ -2050,7 +2568,7 @@ class BadgeApp(RootBase):
         if not has_work:
             self._clear_recovery()
             return
-        name = os.path.splitext(os.path.basename(original))[0] if original else "your canvas"
+        name = os.path.splitext(os.path.basename(original))[0] if original else "your project"
         if not messagebox.askyesno(
                 "Welcome back!",
                 f"Oh dear, the app closed before “{name}” was saved.\n\n"
@@ -2061,7 +2579,7 @@ class BadgeApp(RootBase):
         self._restore_recovery(original)
 
     def _offer_tidy(self):
-        """At start-up: if canvases are still in the old folder, offer to move them into the
+        """At start-up: if projects are still in the old folder, offer to move them into the
         tidy folder in Documents (once; asking again is up to Options).
         """
         if (os.environ.get("OZZIE_NO_TOUR") or self.settings.get("canvases_dir")
@@ -2075,7 +2593,7 @@ class BadgeApp(RootBase):
         n = len(names)
         if not messagebox.askyesno(
                 "A tidier home",
-                f"Your {n} canvas{'es' if n != 1 else ''} live in an old folder. Shall I move "
+                f"Your {n} project{'s' if n != 1 else ''} live in an old folder. Shall I move "
                 f"{'them' if n != 1 else 'it'} to Documents/Ozzie's Pin Studio, with exported "
                 "PDFs in their own folder?\n\nNothing is deleted, and your pictures stay "
                 "where they are.", parent=self, yes="Tidy up!", no="Not now"):
@@ -2084,11 +2602,11 @@ class BadgeApp(RootBase):
         save_settings(self.settings)
         if self.screen == "home":
             self.home.refresh()
-        self.toasts.show("folder", name=os.path.basename(self.canvases_dir()) or "Canvases")
+        self.toasts.show("folder", name=os.path.basename(self.canvases_dir()) or "Projects")
 
     def _restore_recovery(self, original):
-        """Load the recovered work. It counts as unsaved changes to the canvas it came from
-        (or to a new canvas, if it was never saved).
+        """Load the recovered work. It counts as unsaved changes to the project it came from
+        (or to a new project, if it was never saved).
         """
         if not self._load_from(RECOVERY_PATH):
             self._clear_recovery()
@@ -2102,14 +2620,14 @@ class BadgeApp(RootBase):
         self._show("editor")
         self.toasts.show("recovered")
 
-    # ---- canvases ----------------------------------------------------------
+    # ---- projects ----------------------------------------------------------
     def _confirm_discard(self):
         """True when it is fine to replace/close the current sheet."""
         if not (self.dirty and self.slots):
             return True
         ans = messagebox.askyesnocancel(
             "Wait a second!",
-            "Psst... you have unsaved changes.\n\nShall I save this canvas first?",
+            "Psst... you have unsaved changes.\n\nShall I save this project first?",
             yes="Save it", no="Don't save", cancel="Stay here")
         if ans is None:
             return False
@@ -2119,28 +2637,28 @@ class BadgeApp(RootBase):
 
     @not_while_busy
     def new_canvas(self):
-        """Ask for a name, create an empty canvas file with it and open the editor."""
+        """Ask for a name, create an empty project file with it and open the editor."""
         if not self._confirm_discard():
             return
-        name = messagebox.askstring("New canvas", "Yay, a new canvas! What shall we call it?",
+        name = messagebox.askstring("New project", "Yay, a new project! What shall we call it?",
                                     initialvalue=self._suggest_name(), parent=self)
         if not name or not name.strip():
             return
         self.close_popup()
-        self.slots.clear()
-        self._undo.clear()
-        self._redo.clear()
+        self._reset_pages()
+        self._sync_paper_lock()
+        self.strip.refresh()
         self._zoom, self._pan = 1.0, (0.0, 0.0)
         self.canvas_path = None
         path = self._unique_canvas_path(name)
         if self._save_to(path, quiet=True):
             self._show("editor")
-            self.set_status("New canvas")
+            self.set_status("New project")
             self.toasts.show("created", name=os.path.splitext(os.path.basename(path))[0])
 
     @not_while_busy
     def save_canvas(self):
-        """Save. If the canvas has no file yet, ask for a name first."""
+        """Save. If the project has no file yet, ask for a name first."""
         if not self.canvas_path:
             return self.save_canvas_as()
         return self._save_to(self.canvas_path)
@@ -2151,47 +2669,54 @@ class BadgeApp(RootBase):
         initial = (os.path.basename(self.canvas_path) if self.canvas_path
                    else "pins" + CANVAS_EXT)
         path = filedialog.asksaveasfilename(
-            defaultextension=CANVAS_EXT, filetypes=[("Pin canvas", f"*{CANVAS_EXT}")],
-            initialdir=self.canvases_dir(), initialfile=initial, title="Save canvas")
+            defaultextension=CANVAS_EXT, filetypes=[("Pin project", f"*{CANVAS_EXT}")],
+            initialdir=self.canvases_dir(), initialfile=initial, title="Save project")
         if not path:
             return False
         return self._save_to(path)
 
     def _canvas_data(self, base):
-        """The canvas as a dict ready to be written as JSON: the settings, the list of image
+        """The project as a dict ready to be written as JSON: the settings, the list of image
         files and where each pin's image sits. ``base`` is the folder the file will be in
         (image paths are also stored relative to it).
         """
+        self._stash()
         images, index = [], {}
-        # List each distinct image once; the slots below refer to an image by its number in
-        # this list.
-        for a in self.slots.values():
-            sp = a.source.path
-            if sp not in index:
-                try:
-                    rel = os.path.relpath(sp, base)
-                except ValueError:
-                    rel = ""
-                index[sp] = len(images)
-                images.append({"path": sp, "rel": rel})
+        # List each distinct image once, across every page; the slots below refer to an image
+        # by its number in this list.
+        for pg in self.pages:
+            for a in pg["slots"].values():
+                sp = a.source.path
+                if sp not in index:
+                    try:
+                        rel = os.path.relpath(sp, base)
+                    except ValueError:
+                        rel = ""
+                    index[sp] = len(images)
+                    images.append({"path": sp, "rel": rel})
+
+        def slot_data(slots):
+            return [{"slot": i, "photo": index[a.source.path], "zoom": a.zoom,
+                     "cx": a.cx, "cy": a.cy, "angle": a.angle, "flip": bool(a.flip),
+                     **({"ring": ring_mod.to_saved(a.ring, base)} if a.ring else {}),
+                     **({"filter": filters_mod.to_saved(a.filter)} if a.filter else {})}
+                    for i, a in sorted(slots.items())]
+
         data = {
-            "app": "badge-pin-maker", "version": 1,
+            "app": "badge-pin-maker", "version": 2,
             "paper": self.v_paper.get(), "paper_w": self.v_pw.get(), "paper_h": self.v_ph.get(),
-            "shape": self.v_shape.get(), "pin": self.v_pin.get(), "diameter": self.v_d.get(),
-            "height": self.v_h.get(),
             "guides": bool(self.v_guides.get()),
             "photos": images,  # key name kept so older saves still open
-            "slots": [{"slot": i, "photo": index[a.source.path], "zoom": a.zoom,
-                       "cx": a.cx, "cy": a.cy, "angle": a.angle, "flip": bool(a.flip),
-                       **({"ring": [a.ring[0], ring_mod.to_hex(a.ring[1])]} if a.ring else {})}
-                      for i, a in sorted(self.slots.items())],
+            "pages": [{"name": pg["name"], "shape": pg["shape"], "pin": pg["pin"],
+                       "diameter": pg["d"], "height": pg["h"], "slots": slot_data(pg["slots"])}
+                      for pg in self.pages],
         }
         return data
 
     def _save_to(self, path, quiet=False):
-        """Write the canvas to ``path``. The images themselves are not copied, only their
+        """Write the project to ``path``. The images themselves are not copied, only their
         locations. The file is written next to the real one first and then swapped in, so a
-        crash in the middle can't leave a half-written canvas. Returns True on success.
+        crash in the middle can't leave a half-written project. Returns True on success.
         ``quiet`` skips the "Saved!" note.
         """
         data = self._canvas_data(os.path.dirname(os.path.abspath(path)))
@@ -2201,7 +2726,7 @@ class BadgeApp(RootBase):
                 json.dump(data, f, indent=2)
             os.replace(tmp, path)
         except OSError as ex:
-            messagebox.showerror("Oh no!", f"I couldn't save your canvas:\n{ex}")
+            messagebox.showerror("Oh no!", f"I couldn't save your project:\n{ex}")
             return False
         self.canvas_path = path
         self._mark_clean()
@@ -2213,24 +2738,24 @@ class BadgeApp(RootBase):
 
     @not_while_busy
     def open_canvas(self):
-        """Browse for a canvas file anywhere on disk."""
+        """Browse for a project file anywhere on disk."""
         if not self._confirm_discard():
             return
         path = filedialog.askopenfilename(
-            title="Open canvas", initialdir=self.canvases_dir(),
-            filetypes=[("Pin canvas", f"*{CANVAS_EXT}"), ("All files", "*.*")])
+            title="Open project", initialdir=self.canvases_dir(),
+            filetypes=[("Pin project", f"*{CANVAS_EXT}"), ("All files", "*.*")])
         if path and self._load_from(path):
             self._show("editor")
             self._opened(path)
 
     def _opened(self, path):
-        """A canvas was opened by the person: remember it as recent and say hello."""
+        """A project was opened by the person: remember it as recent and say hello."""
         self._remember_recent(path)
         self.toasts.show("opened", name=os.path.splitext(os.path.basename(path))[0])
 
     def _load_from(self, path):
-        """Read a canvas file and rebuild the sheet from it. Each image is looked for at its
-        saved path, then relative to the canvas file, then next to it. Images that can't be
+        """Read a project file and rebuild the sheet from it. Each image is looked for at its
+        saved path, then relative to the project file, then next to it. Images that can't be
         found leave their circles empty and are reported to the user. Returns True on
         success.
         """
@@ -2238,9 +2763,9 @@ class BadgeApp(RootBase):
             with open(path, "r", encoding="utf-8") as f:
                 data = json.load(f)
             if not isinstance(data, dict) or data.get("app") != "badge-pin-maker":
-                raise ValueError("This is not an Ozzie's Pin Studio canvas.")
+                raise ValueError("This is not an Ozzie's Pin Studio project.")
         except (OSError, ValueError) as ex:
-            messagebox.showerror("Oh no!", f"I couldn't open that canvas:\n{ex}")
+            messagebox.showerror("Oh no!", f"I couldn't open that project:\n{ex}")
             return False
         base = os.path.dirname(os.path.abspath(path))
 
@@ -2248,7 +2773,7 @@ class BadgeApp(RootBase):
         prog = {"done": 0, "total": len(photos)}
 
         def open_one(ph):
-            """Open one picture: at its saved path, else next to the canvas. None if not found."""
+            """Open one picture: at its saved path, else next to the project. None if not found."""
             orig = ph.get("path") or ""
             rel = ph.get("rel") or ""
             for cand in (orig, os.path.join(base, rel) if rel else "",
@@ -2261,7 +2786,7 @@ class BadgeApp(RootBase):
             return None
 
         def load_all():
-            """Runs in a background thread: open every picture the canvas uses, several at a
+            """Runs in a background thread: open every picture the project uses, several at a
             time (decoding a photo mostly happens outside Python's lock, so they overlap).
             """
             def work(ph):
@@ -2281,19 +2806,37 @@ class BadgeApp(RootBase):
             load_all, "opening_canvas", prog=prog,
             name=os.path.splitext(os.path.basename(path))[0])
 
-        slots = {}
-        for sl in data.get("slots", []):
-            try:
-                src = sources[int(sl["photo"])]
-                if src is None:
+        def read_slots(raw):
+            """The saved pins of one page, as {place: Art}."""
+            out = {}
+            for sl in raw:
+                try:
+                    src = sources[int(sl["photo"])]
+                    if src is None:
+                        continue
+                    out[int(sl["slot"])] = Art(
+                        src, float(sl.get("zoom", 1.0)), float(sl.get("cx", 0.5)),
+                        float(sl.get("cy", 0.5)), float(sl.get("angle", 0.0)),
+                        bool(sl.get("flip", False)), ring_mod.from_saved(sl.get("ring"), base),
+                        filters_mod.from_saved(sl.get("filter")))
+                except (KeyError, ValueError, TypeError, IndexError, AttributeError):
                     continue
-                slots[int(sl["slot"])] = Art(src, float(sl.get("zoom", 1.0)),
-                                             float(sl.get("cx", 0.5)), float(sl.get("cy", 0.5)),
-                                             float(sl.get("angle", 0.0)),
-                                             bool(sl.get("flip", False)),
-                                             _ring_from_saved(sl.get("ring")))
-            except (KeyError, ValueError, TypeError, IndexError):
-                continue
+            return out
+
+        # Version 1 files are one sheet: the pin settings sit at the top. Version 2 files
+        # have a list of pages, each with its own.
+        raw_pages = [pg for pg in data.get("pages", []) if isinstance(pg, dict)]
+        if not raw_pages:
+            raw_pages = [data]
+        pages = []
+        for n, rp in enumerate(raw_pages):
+            shape = rp.get("shape") if rp.get("shape") in SHAPES else DEFAULT_SHAPE
+            pages.append(dict(
+                name=str(rp.get("name") or f"Page {n + 1}")[:40], shape=shape,
+                pin=pin_from_saved(rp.get("pin"), shape),
+                d=str(rp.get("diameter", "32")),
+                h=str(rp.get("height", rp.get("diameter", "32"))),
+                slots=read_slots(rp.get("slots", [])), undo=[], redo=[]))
 
         # Setting the boxes below would count as "changes", so switch that tracking off
         # while loading.
@@ -2307,24 +2850,11 @@ class BadgeApp(RootBase):
         elif PAPER_SIZES[paper] is None:
             self.v_pw.set(str(data.get("paper_w", "210")))
             self.v_ph.set(str(data.get("paper_h", "297")))
-        shape = data.get("shape") if data.get("shape") in SHAPES else DEFAULT_SHAPE
-        pin = pin_from_saved(data.get("pin"), shape)
-        self._loading_shape = True
-        try:
-            self.v_shape.set(shape)
-            self.v_pin.set(pin)
-        finally:
-            self._loading_shape = False
-        self._shape_changed(keep=True)
-        if sizes_for(shape)[pin] is None:
-            self.v_d.set(str(data.get("diameter", "32")))
-            self.v_h.set(str(data.get("height", data.get("diameter", "32"))))
         self.v_guides.set(bool(data.get("guides", True)))
-        self.slots = slots
-        self._undo.clear()
-        self._redo.clear()
+        self.pages = pages
         self.canvas_path = path
         self._loading = False
+        self._open_page(0)
         self._mark_clean()
         self.redraw()
         self.set_status(f"Opened {os.path.basename(path)}")
@@ -2350,41 +2880,50 @@ class BadgeApp(RootBase):
     # ---- output ------------------------------------------------------------
     def _prepare_export(self):
         """Check that there is something to export and warn about low-resolution images.
-        Returns (params, filled circles), or None if the user backed out.
+        Returns one entry per page that has pins (its layout, pin and pins), or None if there
+        is nothing to print or the user backed out. Empty pages are left out of the PDF.
         """
-        p = self.compute()
-        n = self._n()
-        active = {i: a for i, a in self.slots.items() if i < n}
-        if not active:
+        self._stash()
+        jobs, low = [], 0
+        for pg in self.pages:
+            p = self._params(pg)
+            L = self._layout_for(p)
+            n = len(L["points"])
+            active = {i: a for i, a in pg["slots"].items() if i < n}
+            if not active:
+                continue
+            low += sum(1 for a in active.values() if self._ppi(a, p) < LOW_PPI)
+            jobs.append(dict(layout=L, pin=p, slots=active, name=pg["name"]))
+        if not jobs:
             messagebox.showwarning("Nothing to print yet",
-                                   "The sheet is empty! Add at least one image first.")
+                                   "Your pages are empty! Add at least one image first.")
             return None
-        low = sum(1 for a in active.values() if self._ppi(a, p) < LOW_PPI)
         if low and not messagebox.askyesno(
                 "These look a bit fuzzy",
                 f"{low} pin{'s use' if low != 1 else ' uses'} an image that will print below "
                 f"{LOW_PPI} dpi and may look soft.\n\nDo you want to continue anyway?",
                 yes="Continue", no="Go back"):
             return None
-        return p, active
+        return jobs
 
-    def _write_pdf(self, path, p, active):
-        """Build the PDF in a background thread, so the window stays alive, while showing a
-        busy note and the status bar's progress bar. Returns True on success.
+    def _write_pdf(self, path, jobs):
+        """Build the PDF (one page for each of ``jobs``) in a background thread, so the window
+        stays alive, while showing a busy note and the status bar's progress bar. Returns True
+        on success.
         """
         self.set_status("Building PDF…", hold=0)
         self.export_bar.config(value=0)
         self.export_bar.pack(side="right", padx=(0, 8))
-        prog = {"done": 0, "total": len(active)}
-        layout, guides = self.layout, self.v_guides.get()
+        prog = {"done": 0, "total": sum(len(j["slots"]) for j in jobs)}
+        guides = self.v_guides.get()
 
         def tick():
             self.export_bar.config(maximum=max(prog["total"], 1), value=prog["done"])
 
         try:
             self._run_busy(
-                lambda: build_pdf(path, layout, p, active, guides=guides, dpi=EXPORT_DPI,
-                                  progress=lambda d, t: prog.update(done=d, total=t)),
+                lambda: build_pdf_pages(path, jobs, guides=guides, dpi=EXPORT_DPI,
+                                        progress=lambda d, t: prog.update(done=d, total=t)),
                 "exporting", delay=0.0, prog=prog, on_tick=tick)
             return True
         except Exception as ex:  # noqa: BLE001
@@ -2408,7 +2947,7 @@ class BadgeApp(RootBase):
         if not path:
             return
         self.settings["export_dir"] = os.path.dirname(path)
-        if self._write_pdf(path, *prep):
+        if self._write_pdf(path, prep):
             self.set_status(f"Exported {os.path.basename(path)}")
             folder = os.path.dirname(os.path.abspath(path))
             self.toasts.show("exported", name=os.path.basename(path),
@@ -2421,7 +2960,7 @@ class BadgeApp(RootBase):
         if not prep:
             return
         tmp = os.path.join(tempfile.gettempdir(), "pin_sheet.pdf")
-        if not self._write_pdf(tmp, *prep):
+        if not self._write_pdf(tmp, prep):
             return
         try:
             print_pdf(tmp)

@@ -88,76 +88,53 @@ def _build(mode, bg, card, border, text, muted, pri, soft, acc):
         EMPTY_LINE=_mix(acc, paper, 0.35 if dark else 0.45),
         EMPTY_PLUS=_mix(acc, paper, 0.3 if dark else 0.35),
         PIN_EDGE=_mix(text, bg, 0.25), TICK=_mix(text, bg, 0.15),
-        GUIDE=_mix(acc, WHITE, 0.55) if dark else WHITE,
+        GUIDE=_mix(acc, WHITE, 0.55) if dark else WHITE, GUIDE_INK="#C0392B",
         ERR="#F08A7A" if dark else "#D95C5C",
         # crop window: colour the image fades to outside the pin, and the pin outline
         CROP_DIM=_rgb(bg), CROP_LINE=WHITE if dark else text,
         CROP_HALO=_mix(bg, BLACK, 0.4) if dark else WHITE)
 
 
-# The original lo-fi teal look, kept exactly as it was (now called Lagoon).
-_LAGOON = {
-    # lo-fi cosy daylight
-    "lagoon_sand": dict(
-        MODE="light", ON_PRIMARY="white",
-        PETROL="#005F73", TEAL="#008080", TEAL_HOVER="#1A9696", TEAL_DARK="#006767",
-        SAND="#EACDB2", SAND_HOVER="#E2C3A4", SAND_PRESS="#D6B391",
-        ORCHID="#BB76A3", PLUM="#7A5677", WARN="#C9772B",
-        # sheet highlights: hovered circle, selected circle, border of the Clear/Modify box
-        HOVER_RING="#BB76A3", SELECT_RING="#7A5677", POPUP_EDGE="#7A5677",
-        BG="#F6EADD", CARD="#FCF6EE", BORDER="#E3C9AE", TEXT="#2C4651", MUTED="#80787A",
-        BLUSH="#E4D1D9", SHADOW_A="#D8C3CD", SHADOW="#CDB2C0", SHADOW_C="#BFA0B2",
-        FIELD="white", HOVER="#F3E4D2",
-        # sheet preview
-        PAPER="white", PAPER_EDGE="#D9C6CF", EMPTY_FILL="#FDF8FB", EMPTY_LINE="#D7B0CA",
-        EMPTY_PLUS="#CF9BBB", PIN_EDGE="#6B5666", TICK="#2C4651", GUIDE="#FFFFFF",
-        ERR="#E06666",
-        # crop window: colour the image fades to outside the pin, and the pin outline
-        CROP_DIM=(243, 231, 218), CROP_LINE="#2C4651", CROP_HALO="#FFFFFF"),
-    # lo-fi night: deep petrol-slate surfaces, warm sand text, brighter accents
-    "lagoon_night": dict(
-        MODE="dark", ON_PRIMARY="white",
-        PETROL="#8FD3D6", TEAL="#2B9A9A", TEAL_HOVER="#3AB0B0", TEAL_DARK="#217878",
-        SAND="#33494F", SAND_HOVER="#3A535B", SAND_PRESS="#3F5A62",
-        ORCHID="#D08BBB", PLUM="#B98AB5", WARN="#E8A15A",
-        HOVER_RING="#3AB0B0", SELECT_RING="#8FD3D6", POPUP_EDGE="#3AB0B0",
-        BG="#182329", CARD="#223139", BORDER="#33474F", TEXT="#EADFD2", MUTED="#93A3A6",
-        BLUSH="#121B20", SHADOW_A="#161F25", SHADOW="#10181D", SHADOW_C="#0B1216",
-        FIELD="#2C3F48", HOVER="#2B3D46",
-        # sheet preview
-        PAPER="#223139", PAPER_EDGE="#3F5A62", EMPTY_FILL="#2B3E47", EMPTY_LINE="#587480",
-        EMPTY_PLUS="#8FB0B8", PIN_EDGE="#EADFD2", TICK="#C9BBAA", GUIDE="#FFE2C4",
-        ERR="#E8A15A",
-        CROP_DIM=(18, 27, 32), CROP_LINE="#FFFFFF", CROP_HALO="#121B20"),
-}
-
 # id, title, one-line note, mode, then the eight base colours for _build():
 #   bg, card, border, text, muted, primary, soft button, accent
 _PALETTES = [
-    # --- light: warm cream pages, lighter cream cards, brown ink, dusty accents
+    # --- light: every page is tinted its own colour so no two themes feel alike
     ("oat_milk", "Oat Milk", "Sage & cream · default", "light",
      "#F7EFDF", "#FFF9EC", "#E8D9BE", "#4A3B2E", "#786957", "#7E8F6A", "#EEE5CF", "#C98F6B"),
     ("vanilla_latte", "Vanilla Latte", "Caramel & cocoa", "light",
-     "#F5EBDA", "#FFF8EA", "#E6D3B5", "#4A3828", "#776653", "#B98552", "#EDDFC6", "#7A5A44"),
-    ("cream_denim", "Cream & Denim", "Denim & honey", "light",
-     "#F6EFE2", "#FFFBF2", "#E7DAC0", "#433A33", "#756A5B", "#6F88A8", "#EEE3CC", "#D9A55B"),
+     "#F3E2C4", "#FBF0D9", "#E0C698", "#47301F", "#76593F", "#B5763A", "#EBD4AB", "#7A4E36"),
+    ("linen_denim", "Linen & Denim", "Denim & linen", "light",
+     "#E9EDF0", "#F7F8F6", "#CDD6DD", "#2F3A45", "#65727E", "#5B7FA6", "#DCE4EA", "#D9A25C"),
     ("strawberry_cream", "Strawberry Cream", "Rose & lilac", "light",
-     "#FBEFE6", "#FFF8F1", "#F0D8C9", "#4E3436", "#836566", "#D57A8A", "#F8E2D6", "#A99BCB"),
-    # --- dark: coffee and cream instead of steel, cream ink, soft glowing accents
+     "#FBE4E3", "#FFF4F1", "#EFC5C4", "#51302F", "#85605F", "#D4677A", "#F6D2D1", "#A292CC"),
+    ("matcha_latte", "Matcha Latte", "Moss & oat milk", "light",
+     "#E6EBD0", "#F6F8E8", "#CBD6A8", "#2F3A22", "#667252", "#5F8A3C", "#DAE3BA", "#D08F4E"),
+    ("peach_honey", "Peach & Honey", "Apricot & sage", "light",
+     "#FFE3CB", "#FFF3E4", "#F4C9A2", "#4D2F20", "#84604E", "#E5793F", "#FBD5B0", "#7E9E74"),
+    ("lavender_milk", "Lavender Milk", "Lilac & butter", "light",
+     "#EBE3F4", "#F9F5FC", "#D5C8E6", "#3E2F52", "#7A6A8F", "#8F6FCB", "#E0D4EF", "#DDAE5E"),
+    # --- dark: each has its own hue, always with cream ink and soft glowing accents
     ("espresso_mint", "Espresso Mint", "Mint & butter · default", "dark",
      "#262420", "#312E29", "#45413A", "#F1E8D6", "#A9A292", "#8FC4A8", "#3A3631", "#E8C98A"),
     ("cocoa_cream", "Cocoa Cream", "Caramel & sage", "dark",
-     "#2A211C", "#352A24", "#4A3B32", "#F3E7D3", "#B5A28C", "#D9A66B", "#3F332B", "#9DB08A"),
-    ("cocoa_denim", "Cocoa Denim", "Denim & cream", "dark",
-     "#232321", "#2E2D2A", "#44423D", "#EFE5D0", "#A8A090", "#86A3C7", "#383632", "#E9DCC2"),
-    ("mocha_orchid", "Mocha Orchid", "Orchid & peach", "dark",
-     "#2B2229", "#372C35", "#4C3F49", "#F2E6E4", "#B09DAA", "#C79BC4", "#403440", "#E8B79A"),
+     "#2C2018", "#392A20", "#503C2D", "#F3E7D3", "#B8A48C", "#D9A66B", "#443429", "#9DB08A"),
+    ("twilight_lilac", "Twilight Lilac", "Lilac & moonlight", "dark",
+     "#241F33", "#2F2942", "#463E5E", "#F0EAF5", "#A9A0C2", "#B5A0EE", "#383152", "#F2C79E"),
+    ("pine_cabin", "Pine Cabin", "Moss & firelight", "dark",
+     "#1C2519", "#26321F", "#38482F", "#EDE6D2", "#A3AD8E", "#98C77A", "#2F3D27", "#E6B86E"),
+    ("plum_wine", "Plum Wine", "Rose & honey", "dark",
+     "#2D1719", "#3B2023", "#56302F", "#F6E6E2", "#BA9C98", "#E88CA0", "#472A2B", "#E8C38A"),
+    ("fireside", "Fireside", "Ember & cream", "dark",
+     "#2B1B12", "#3A261A", "#58392A", "#F7E5CC", "#BDA189", "#EE8F4A", "#46301F", "#E0BE72"),
+    ("midnight_quilt", "Midnight Quilt", "Starlight & honey", "dark",
+     "#1B2233", "#252E44", "#3A4562", "#EEE9DC", "#9FA9C0", "#86AEEA", "#2F3A55", "#F0C987"),
 ]
 
 # Themes that were renamed keep working for people who had them chosen.
-_ALIASES = {"carbon_blue": "cocoa_denim", "graphite_mint": "espresso_mint",
-            "midnight_orchid": "mocha_orchid", "classic_light": "lagoon_sand",
-            "classic_dark": "lagoon_night"}
+_ALIASES = {"carbon_blue": "midnight_quilt", "cocoa_denim": "midnight_quilt", "cream_denim": "linen_denim", "graphite_mint": "espresso_mint",
+            "midnight_orchid": "twilight_lilac", "mocha_orchid": "twilight_lilac", "classic_light": "oat_milk",
+            "classic_dark": "espresso_mint", "lagoon_sand": "oat_milk",
+            "lagoon_night": "espresso_mint"}
 
 THEMES = {}          # id -> every colour name
 THEME_INFO = {}      # id -> (title, note)
@@ -166,11 +143,7 @@ for _id, _title, _note, _mode, *_base in _PALETTES:
     THEMES[_id] = _build(_mode, *_base)
     THEME_INFO[_id] = (_title, _note)
     THEME_ORDER[_mode].append(_id)
-for _id, _title, _note in (("lagoon_sand", "Lagoon Sand", "Teal & orchid"),
-                           ("lagoon_night", "Lagoon Night", "Teal & rose")):
-    THEMES[_id] = _LAGOON[_id]
-    THEME_INFO[_id] = (_title, _note)
-    THEME_ORDER[_LAGOON[_id]["MODE"]].append(_id)
+
 
 
 def mode_of(name):

@@ -1,62 +1,38 @@
-"""The Options window: every setting of the app in one place.
+"""The Options page: every setting of the app in one place.
 
 It is opened from the Options button on the start screen and in the editor. It holds the
 display mode (full screen or windowed), the light and dark themes, the tutorial and the
-canvases folder, and a button that puts everything back to its default.
+projects folder, and a button that puts everything back to its default.
 """
 
 import tkinter as tk
 from tkinter import ttk
 
 from . import mascot, smooth, theme as T
-from .cover import FULLSCREEN_MESSAGES, WINDOWED_MESSAGES, ThemeCover
-from .dialogs import keep_titlebar, messagebox, set_titlebar, set_window_icon
+from .dialogs import messagebox
 from ..system_actions import reveal_folder
+from .buttons import Btn
+from .screens import Screen
 from .widgets import MascotTile, Segmented, ThemeTile
 
 
-class OptionsDialog(tk.Toplevel):
-    """A modal window with the app's options. Changes apply straight away, so the only
-    buttons are Restore defaults and Return (which closes the window).
+class OptionsDialog(Screen):
+    """The Options page. Changes apply straight away, so the only buttons are Restore defaults
+    and Return (which goes back to the start screen or the project, whichever it came from).
     """
     def __init__(self, app):
-        """Build the window, centre it over the app and show it."""
+        """Build the page over the app's window."""
         super().__init__(app)
-        self.withdraw()                      # build off-screen, then show centred
         self.app = app
-        self._cover = None
-        self.title("Options")
-        self.resizable(False, False)
-        set_window_icon(self)
-        try:
-            if app.winfo_viewable():
-                self.transient(app)
-        except tk.TclError:
-            pass
         self._build()
-        self.bind("<Escape>", lambda e: self.destroy())
-        self.bind("<Return>", lambda e: self.destroy())
-
-        ThemeCover.warm(self)
-        self.update_idletasks()
-        w, h = self.winfo_reqwidth(), self.winfo_reqheight()
-        x = app.winfo_rootx() + (app.winfo_width() - w) // 2
-        y = app.winfo_rooty() + (app.winfo_height() - h) // 3
-        self.geometry(f"+{max(0, x)}+{max(0, y)}")
-        set_titlebar(self)
-        self.deiconify()
-        try:
-            self.wait_visibility()
-            self.grab_set()
-        except tk.TclError:
-            pass
-        self.focus_force()
+        self.bind("<Return>", lambda e: self.back())
+        self.focus_set()
 
     def _build(self):
         """Fill the window with the current theme's colours. It is called again after a theme
         change, so the window itself changes colour too.
 
-        Layout: a header with the logo, then two columns: Display and Canvases folder on the
+        Layout: a header with the logo, then two columns: Display and Projects folder on the
         left, the Themes on the right, and a footer bar with Restore defaults and Return.
         """
         keep = getattr(self, "_cover_cv", None)             # the loading cover stays
@@ -72,6 +48,7 @@ class OptionsDialog(tk.Toplevel):
         # ---- header: the mascot on a soft plate, a big title and a friendly line
         head = tk.Frame(self, bg=T.BG)
         head.pack(fill="x", padx=30, pady=(16, 12))
+        Btn(head, "Return", self.back, kind="ghost", bg=T.BG, icon="back").pack(side="left", padx=(0, 18))
         self._logo = smooth.hero_logo(68, T._mix(T.BG, T.TEAL, 0.16), T.BG)
         self._logo_lbl = tk.Label(head, image=self._logo, bg=T.BG, bd=0)
         self._logo_lbl.pack(side="left", padx=(0, 16))
@@ -127,12 +104,14 @@ class OptionsDialog(tk.Toplevel):
         f = self._card(right, "palette", "Themes", pady=(0, 0))
         ttk.Label(f, text="Pick a theme to use it. A light theme gives the light look, a dark "
                           "one the dark look.", style="Muted.TLabel", justify="left",
-                  wraplength=2 * ThemeTile.W).pack(anchor="w", pady=(0, 12))
+                  wraplength=700).pack(anchor="w", pady=(0, 12))
         cols = tk.Frame(f, bg=T.CARD)
-        cols.pack(fill="x")
+        cols.pack(fill="both", expand=True)
+        cols.columnconfigure(0, weight=1, uniform="themes")
+        cols.columnconfigure(1, weight=1, uniform="themes")
         for c, (mode, label) in enumerate((("light", "LIGHT"), ("dark", "DARK"))):
             col = tk.Frame(cols, bg=T.CARD)
-            col.grid(row=0, column=c, sticky="n", padx=(0, 14) if c == 0 else 0)
+            col.grid(row=0, column=c, sticky="new", padx=(0, 18) if c == 0 else 0)
             hd = tk.Frame(col, bg=T.CARD)
             hd.pack(fill="x", pady=(0, 8))
             img = smooth.mode_icon(mode, T.ORCHID if mode == "light" else T.TEAL, T.CARD)
@@ -147,13 +126,13 @@ class OptionsDialog(tk.Toplevel):
                 in_use = theme_id == app.current_theme()
                 tile = ThemeTile(col, T.THEMES[theme_id], title, note, in_use,
                                  lambda t=theme_id: self._theme_picked(t), fam, bg=T.CARD)
-                tile.pack(pady=(0, 4))
+                tile.pack(fill="x", pady=(0, 5))
 
-        # ---- right: canvases folder, under the themes
+        # ---- right: projects folder, under the themes
         f = self._card(right, "folder", "Your files", pady=(12, 0))
         self.folder_lbl = self._folder_row(
-            f, "Canvases", "Your saved sheets", app.canvases_dir(), change=self._change_folder)
-        tk.Frame(f, bg=T.BORDER, height=1).pack(fill="x", pady=10)
+            f, "Projects", "Your saved projects", app.canvases_dir(), change=self._change_folder)
+        tk.Frame(f, bg=T.BORDER, height=1).pack(fill="x", pady=8)
         self.pdf_lbl = self._folder_row(
             f, "PDFs", "Sheets you export for printing", app._dir("export_dir"),
             change=self._change_pdf_folder)
@@ -165,13 +144,13 @@ class OptionsDialog(tk.Toplevel):
         inner = tk.Frame(foot, bg=T.CARD)
         inner.pack(fill="x", padx=30, pady=10)
         ttk.Button(inner, text="Return", style="Accent.TButton",
-                   command=self.destroy).pack(side="right")
+                   command=self.back).pack(side="right")
         ttk.Button(inner, text="Restore defaults", style="Soft.TButton",
                    command=self._restore).pack(side="left")
 
     def _replay(self):
-        """Close Options and let the mascot give the tour again."""
-        self.destroy()
+        """Go back to the page below and let the mascot give the tour again."""
+        self.back()
         self.app.replay_guide()
 
     def _mascot_picked(self, mid):
@@ -217,66 +196,41 @@ class OptionsDialog(tk.Toplevel):
                   wraplength=wrap).pack(anchor="w", pady=(2, 0))
 
     def _mode_changed(self):
-        """Full screen / Windowed was picked."""
-        full = self.v_mode_full()
-        if full != self.app._is_full and not self.app._morph and not self._cover:
-            self._cover = ThemeCover(self.app, T.THEME_NAME, parent=self,
-                                     messages=FULLSCREEN_MESSAGES if full else WINDOWED_MESSAGES)
-            self.after(100, self._mode_cover_done)
-        set_titlebar(self, force=True)              # dark/light bar before the change...
-        self.app.set_fullscreen(full)
-        keep_titlebar(self)                         # ...and again while the window settles
+        """Full screen / Windowed was picked (the app shows its own loading screen)."""
+        self.app.set_fullscreen(self.v_mode_full())
 
     def v_mode_full(self):
         """True if the Window switch is on "Full screen"."""
         return self.app.v_window.get() == "fullscreen"
 
-    def _mode_cover_done(self):
-        """Take this window's loading screen away (it waits out its minimum time first)."""
-        if not self.winfo_exists():
-            return
-        if self.app._mode_cover is not None:          # the main window is still changing
-            self.after(40, self._mode_cover_done)
-            return
-        if self._cover:
-            cover, self._cover = self._cover, None
-            cover.close()
-
     def _theme_picked(self, theme_id):
-        """A theme tile was clicked: use that theme."""
+        """A theme tile was clicked: use that theme (the app covers itself while it changes)."""
         if theme_id == self.app.current_theme():
             return
-        if not (self._cover and not self._cover.closed):
-            self._cover = ThemeCover(self.app, theme_id, parent=self)   # hides the rebuild
         self.app.choose_theme(theme_id, done=self._rebuild)
 
     def _rebuild(self):
-        """Redraw this window in the new theme (unless it was closed meanwhile)."""
+        """Redraw this page in the new theme (unless it was closed meanwhile)."""
         if not self.winfo_exists():
             return
         self._build()
-        set_titlebar(self, force=True)
-        keep_titlebar(self, (60, 200, 450, 800))
-        if self._cover:
-            self._cover.lift()
-            self._cover.close()
-            self._cover = None
+        self.lift()
 
     def _restore(self):
         """Ask first, then put every option back to its default."""
         if not messagebox.askyesno(
                 "Restore defaults",
                 "Put every option back to its default?\n\nThis resets the window mode, "
-                "the theme and the canvases folder. Your canvases are not touched.",
-                parent=self, yes="Restore", no="Keep my options"):
+                "the theme and the projects folder. Your projects are not touched.",
+                parent=self.app, yes="Restore", no="Keep my options"):
             return
         self.app.restore_defaults(done=self._rebuild)
 
-    def _card(self, parent, icon, title, pady=(0, 10)):
+    def _card(self, parent, icon, title, pady=(0, 10), grow=False):
         """A bordered card whose heading has a small line icon. Returns the inside frame."""
         outer = tk.Frame(parent, bg=T.BORDER)
-        outer.pack(fill="x", pady=pady)
-        inner = tk.Frame(outer, bg=T.CARD, padx=16, pady=11)
+        outer.pack(fill="both" if grow else "x", expand=grow, pady=pady)
+        inner = tk.Frame(outer, bg=T.CARD, padx=18, pady=13)
         inner.pack(fill="both", expand=True, padx=1, pady=1)
         head = tk.Frame(inner, bg=T.CARD)
         head.pack(fill="x", pady=(0, 8))
@@ -288,35 +242,42 @@ class OptionsDialog(tk.Toplevel):
         return inner
 
     def _folder_row(self, parent, title, note, path, change):
-        """A folder: a name with a short note, its path in a field, and Open and Change
+        """A folder on one line: its name and note, the path in a field, then Open and Change
         buttons. Returns the label that shows the path.
         """
         fam = self.app.base_font[0]
         box = tk.Frame(parent, bg=T.CARD)
         box.pack(fill="x")
-        head = tk.Frame(box, bg=T.CARD)
-        head.pack(fill="x")
-        names = tk.Frame(head, bg=T.CARD)
+        names = tk.Frame(box, bg=T.CARD, width=200)
         names.pack(side="left")
+        names.pack_propagate(False)
+        names.configure(height=40)
         tk.Label(names, text=title, bg=T.CARD, fg=T.TEXT, font=(fam, 10, "bold")).pack(anchor="w")
         tk.Label(names, text=note, bg=T.CARD, fg=T.MUTED, font=(fam, 9)).pack(anchor="w")
-        ttk.Button(head, text="Change…", style="Ghost.TButton",
+        ttk.Button(box, text="Change…", style="Ghost.TButton",
                    command=change).pack(side="right", padx=(8, 0))
-        ttk.Button(head, text="Open", style="Ghost.TButton",
-                   command=lambda: reveal_folder(lbl.cget("text"))).pack(side="right")
+        ttk.Button(box, text="Open", style="Ghost.TButton",
+                   command=lambda: reveal_folder(lbl._full)).pack(side="right", padx=(8, 0))
         edge = tk.Frame(box, bg=T.BORDER)
-        edge.pack(fill="x", pady=(8, 0))
-        lbl = tk.Label(edge, text=path, bg=T.FIELD, fg=T.TEXT, font=(fam, 9), anchor="w",
-                       justify="left", wraplength=500, padx=10, pady=7)
+        edge.pack(side="left", fill="x", expand=True, padx=(0, 0))
+        lbl = tk.Label(edge, bg=T.FIELD, fg=T.TEXT, font=(fam, 9), anchor="w",
+                       padx=10, pady=8)
         lbl.pack(fill="x", padx=1, pady=1)
+        self._set_path(lbl, path)
         return lbl
 
+    @staticmethod
+    def _set_path(lbl, path):
+        """Show a folder path in its field, shortened in the middle if it is long."""
+        lbl._full = path
+        lbl.config(text=path if len(path) <= 60 else path[:24] + "…" + path[-34:])
+
     def _change_folder(self):
-        """Pick another canvases folder."""
-        if self.app.choose_canvases_folder(parent=self):
-            self.folder_lbl.config(text=self.app.canvases_dir())
+        """Pick another projects folder."""
+        if self.app.choose_canvases_folder(parent=self.app):
+            self._set_path(self.folder_lbl, self.app.canvases_dir())
 
     def _change_pdf_folder(self):
         """Pick another folder for exported PDFs."""
-        if self.app.choose_pdf_folder(parent=self):
-            self.pdf_lbl.config(text=self.app._dir("export_dir"))
+        if self.app.choose_pdf_folder(parent=self.app):
+            self._set_path(self.pdf_lbl, self.app._dir("export_dir"))

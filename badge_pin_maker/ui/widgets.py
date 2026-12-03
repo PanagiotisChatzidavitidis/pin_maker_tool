@@ -9,14 +9,20 @@ from tkinter import ttk
 from . import smooth, theme as T
 
 
-def make_card(parent, title, pady=(0, 10)):
-    """A bordered card with an optional title. Returns the inner frame to put widgets in."""
+def make_card(parent, title, pady=(0, 10), desc=None):
+    """A bordered card with an optional title and a muted line of description under it.
+    Returns the inner frame to put widgets in.
+    """
     outer = tk.Frame(parent, bg=T.BORDER)
     outer.pack(fill="x", pady=pady)
     inner = ttk.Frame(outer, style="Card.TFrame", padding=(14, 10))
     inner.pack(fill="both", expand=True, padx=1, pady=1)
     if title:
-        ttk.Label(inner, text=title, style="CardTitle.TLabel").pack(anchor="w", pady=(0, 6))
+        ttk.Label(inner, text=title, style="CardTitle.TLabel").pack(
+            anchor="w", pady=(0, 2 if desc else 6))
+    if desc:
+        ttk.Label(inner, text=desc, style="Muted.TLabel", wraplength=250, justify="left").pack(
+            anchor="w", pady=(0, 8))
     return inner
 
 
@@ -86,6 +92,58 @@ class StatTile(tk.Frame):
             c.create_rectangle(0, 0, fw, self.BAR_H, fill=T.TEAL, outline="")
 
 
+class StatBar(tk.Frame):
+    """One slim line above the sheet: paper size, pins per sheet, how many are done (with a
+    thin progress bar) and a low-resolution warning when it applies.
+    """
+    BAR_W, BAR_H = 150, 6
+
+    def __init__(self, parent, font_family):
+        super().__init__(parent, bg=T.BORDER)
+        inner = tk.Frame(self, bg=T.CARD)
+        inner.pack(fill="both", expand=True, padx=1, pady=1)
+        row = tk.Frame(inner, bg=T.CARD)
+        row.pack(fill="x", padx=16, pady=9)
+        self._fam = font_family
+        self._frac = 0.0
+        self.paper = self._label(row, bold=True)
+        self._dot(row)
+        self.pins = self._label(row)
+        self._dot(row)
+        self.done = self._label(row, bold=True)
+        self.bar = tk.Canvas(row, width=self.BAR_W, height=self.BAR_H, bg=T.CARD,
+                             highlightthickness=0)
+        self.bar.pack(side="left", padx=(10, 0))
+        self.warn = tk.Label(row, bg=T.CARD, fg=T.WARN, font=(font_family, 9, "bold"))
+        self.warn.pack(side="right")
+
+    def _label(self, row, bold=False):
+        lbl = tk.Label(row, bg=T.CARD, fg=T.TEXT if bold else T.MUTED,
+                       font=(self._fam, 10, "bold" if bold else "normal"))
+        lbl.pack(side="left")
+        return lbl
+
+    def _dot(self, row):
+        tk.Label(row, text="·", bg=T.CARD, fg=T.MUTED, font=(self._fam, 12)).pack(
+            side="left", padx=10)
+
+    def set(self, paper, pins, filled, total, low=0):
+        """Show the paper line, the pins-per-sheet line and the progress."""
+        self.paper.config(text=paper)
+        self.pins.config(text=pins)
+        pct = round(100 * filled / total) if total else 0
+        self.done.config(text=f"{filled} / {total} done  ({pct}%)")
+        self.warn.config(text=f"!  {low} low-res" if low else "")
+        frac = filled / total if total else 0
+        self.bar.delete("all")
+        w, h = self.BAR_W, self.BAR_H
+        self.bar.create_line(h / 2, h / 2, w - h / 2, h / 2, width=h, capstyle="round",
+                             fill=T._mix(T.CARD, T.TEXT, 0.12))
+        if frac > 0.005:
+            self.bar.create_line(h / 2, h / 2, max(h / 2 + 1, w * frac - h / 2), h / 2, width=h,
+                                 capstyle="round", fill=T.TEAL)
+
+
 def round_rect(canvas, x0, y0, x1, y1, r, **kw):
     """Rounded rectangle on a canvas."""
     pts = [x0 + r, y0, x1 - r, y0, x1, y0, x1, y0 + r, x1, y1 - r, x1, y1, x1 - r, y1,
@@ -135,6 +193,13 @@ class FlatSlider(tk.Canvas):
                 self.var.trace_remove("write", self._tid)
             except (tk.TclError, ValueError):
                 pass
+
+    def set_range(self, lo, hi):
+        """Change the value range (the knob keeps its value; the caller re-clamps it)."""
+        if (lo, hi) != (self.lo, self.hi):
+            self.lo, self.hi = lo, hi
+            self.origin = lo
+            self._draw()
 
     def _x_of(self, value):
         """Pixel position of a value along the track."""
@@ -306,7 +371,7 @@ class ThemeTile(tk.Canvas):
     title and note, and four colour dots (surface, main, accent, text). The chosen theme
     gets a thick outline in its main colour and a tick.
     """
-    W, H = 292, 44
+    W, H = 292, 48
 
     def __init__(self, parent, colours, title, note, selected, command, font_family, bg=None):
         """``colours`` is the theme's colour dict (see theme.THEMES). ``command`` runs when
@@ -317,10 +382,18 @@ class ThemeTile(tk.Canvas):
         self.c, self.title, self.note = colours, title, note
         self.selected, self.command, self.fam = selected, command, font_family
         self._hover = False
+        self.W = self.W                                    # per tile: it grows with its column
         self.bind("<Button-1>", lambda e: self.command())
         self.bind("<Enter>", lambda e: self._set_hover(True))
         self.bind("<Leave>", lambda e: self._set_hover(False))
+        self.bind("<Configure>", self._resized)
         self._draw()
+
+    def _resized(self, e):
+        """The tile was stretched to its column: repaint at the new width."""
+        if abs(e.width - self.W) > 1 and e.width > 120:
+            self.W = e.width
+            self._draw()
 
     def _set_hover(self, on):
         """Outline the tile lightly while the mouse is over it."""
@@ -342,9 +415,9 @@ class ThemeTile(tk.Canvas):
         tick = (w - 24, c["TEAL"], c["ON_PRIMARY"]) if self.selected else None
         self._img = smooth.tile_face(w, h, self.cget("bg"), c["BG"], edge, width, dots, x, tick)
         self.create_image(0, 0, anchor="nw", image=self._img)
-        self.create_text(18, 16, text=self.title, anchor="w", fill=c["TEXT"],
-                         font=(self.fam, 11, "bold"))
-        self.create_text(18, 31, text=self.note, anchor="w", fill=c["MUTED"],
+        self.create_text(20, 20, text=self.title, anchor="w", fill=c["TEXT"],
+                         font=(self.fam, 12, "bold"))
+        self.create_text(20, 37, text=self.note, anchor="w", fill=c["MUTED"],
                          font=(self.fam, 9))
 
 
@@ -542,7 +615,7 @@ class SearchField(_Pill):
     cross to clear it. ``variable`` holds the text.
     """
 
-    def __init__(self, parent, variable, hint="Search canvases", width=340, family="TkDefaultFont"):
+    def __init__(self, parent, variable, hint="Search projects", width=340, family="TkDefaultFont"):
         super().__init__(parent, width)
         self.var = variable
         self._icon = smooth.nav_icon("search", T.MUTED, T.CARD, 18)

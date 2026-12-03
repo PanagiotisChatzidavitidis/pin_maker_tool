@@ -1,6 +1,6 @@
 """Little pop-up notes in the bottom-right corner, each with the hamster.
 
-They tell the person what just happened ("Saved!", "Canvas deleted", ...) and fade away by
+They tell the person what just happened ("Saved!", "Project deleted", ...) and fade away by
 themselves. A note can carry a small link such as "Undo", and a "busy" note stays up (with a
 bobbing hamster and a progress bar) until the work it talks about is done.
 
@@ -27,7 +27,7 @@ MESSAGES = {
         ("Squeak, saved!", "“{name}” won't get lost now."),
     ],
     "created": [
-        ("A fresh canvas!", "“{name}” is ready. Go make something lovely."),
+        ("A fresh project!", "“{name}” is ready. Go make something lovely."),
         ("Blank sheet, big ideas", "“{name}” is all yours."),
     ],
     "opened": [
@@ -35,8 +35,8 @@ MESSAGES = {
         ("There it is!", "I found “{name}” right where you left it."),
     ],
     "deleted": [
-        ("Canvas deleted", "Poof! “{name}” is gone. Your images are safe, I promise."),
-        ("Bye bye, canvas", "“{name}” has left the building. Your pictures are fine."),
+        ("Project deleted", "Poof! “{name}” is gone. Your images are safe, I promise."),
+        ("Bye bye, project", "“{name}” has left the building. Your pictures are fine."),
     ],
     "exported": [
         ("Your PDF is ready!", "{name} is all set for printing."),
@@ -75,8 +75,8 @@ MESSAGES = {
         ("All reset!", "Everything is back to how it started."),
     ],
     "folder": [
-        ("New home for your canvases", "I'll keep them in {name} from now on."),
-        ("Folder changed", "Your canvases will live in {name} now."),
+        ("New home for your projects", "I'll keep them in {name} from now on."),
+        ("Folder changed", "Your projects will live in {name} now."),
     ],
     # busy notes (stay until the work is finished)
     "loading_image": [
