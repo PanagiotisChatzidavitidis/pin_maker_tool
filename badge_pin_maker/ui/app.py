@@ -730,8 +730,19 @@ class BadgeApp(RootBase):
         self.btn_undo = IconButton(head, "undo", self.undo, f"Undo  ({MOD_LABEL}+Z)",
                                    on_tip=self._tip)
         self.btn_undo.pack(side="right", padx=(0, 4))
-        ttk.Label(head, text="Ozzie's Pin Studio", style="Title.TLabel",
-                  font=("Georgia", 15, "bold")).pack(side="left")
+        namebox = tk.Frame(head, bg=T.BG, cursor="hand2")
+        namebox.pack(side="left")
+        self.proj_name = tk.Label(namebox, bg=T.BG, fg=T.PETROL, font=("Georgia", 15, "bold"),
+                                  cursor="hand2")
+        self.proj_name.pack(side="left")
+        self._pencil = smooth.nav_icon("pencil", T.MUTED, T.BG, 18)
+        pen = tk.Label(namebox, image=self._pencil, bg=T.BG, bd=0, cursor="hand2")
+        pen.pack(side="left", padx=(6, 0))
+        for w in (namebox, self.proj_name, pen):
+            w.bind("<Button-1>", lambda e: self.rename_project())
+            w.bind("<Enter>", lambda e: self._tip("Rename this project"))
+            w.bind("<Leave>", lambda e: self._tip(None))
+        self._sync_project_name()
         nav = self.nav_row = tk.Frame(left, bg=T.BG)
         nav.pack(fill="x", pady=(0, 14))
         self.btn_back = Btn(nav, "Menu", self.go_home, kind="soft", icon="back", bg=T.BG, height=34, width=64)
@@ -1054,6 +1065,16 @@ class BadgeApp(RootBase):
             return
         name = os.path.basename(self.canvas_path) if self.canvas_path else "Untitled"
         self.title(f"{name}{'*' if self.dirty else ''} — Ozzie's Pin Studio")
+        self._sync_project_name()
+
+    def _sync_project_name(self):
+        """Show the open project's name above the settings (it can be clicked to rename)."""
+        lbl = getattr(self, "proj_name", None)
+        if lbl is None:
+            return
+        name = (os.path.splitext(os.path.basename(self.canvas_path))[0]
+                if self.canvas_path else "Untitled")
+        lbl.config(text=name if len(name) <= 17 else name[:16].rstrip() + "…")
 
     def _mark_dirty(self):
         """Note that the project has unsaved changes."""
@@ -1300,15 +1321,9 @@ class BadgeApp(RootBase):
         m = tk.Menu(self, tearoff=0, bg=T.CARD, fg=T.TEXT, activebackground=T.TEAL,
                     activeforeground=T.ON_PRIMARY, bd=0, relief="flat",
                     font=(self.base_font[0], 10))
-        m.add_command(label="Rename…", command=lambda: self.rename_page(i))
-        m.add_command(label="Duplicate page", command=lambda: self.duplicate_page(i))
-        m.add_separator()
-        m.add_command(label="Move left", command=lambda: self.move_page(i, -1),
-                      state="normal" if i > 0 else "disabled")
-        m.add_command(label="Move right", command=lambda: self.move_page(i, 1),
-                      state="normal" if i < len(self.pages) - 1 else "disabled")
-        m.add_separator()
-        m.add_command(label="Delete page", command=lambda: self.delete_page(i),
+        m.add_command(label="Rename", command=lambda: self.rename_page(i))
+        m.add_command(label="Duplicate", command=lambda: self.duplicate_page(i))
+        m.add_command(label="Remove", command=lambda: self.delete_page(i),
                       state="normal" if len(self.pages) > 1 else "disabled")
         try:
             m.tk_popup(e.x_root, e.y_root)
@@ -2507,6 +2522,42 @@ class BadgeApp(RootBase):
         if "error" in box:
             raise box["error"]
         return box.get("value")
+
+    def rename_project(self, path=None):
+        """Give a project a new name (the open one, or ``path`` from the start screen). The
+        file is renamed in its folder; the images are not touched. Returns True if renamed.
+        """
+        path = path or self.canvas_path
+        if not path or not os.path.isfile(path):
+            return False
+        old = os.path.splitext(os.path.basename(path))[0]
+        name = messagebox.askstring("Rename project", "What shall we call this project?",
+                                    initialvalue=old, parent=self)
+        stem = re.sub(r'[\\/:*?"<>|]+', "", name or "").strip().rstrip(".")
+        if not stem or stem == old:
+            return False
+        new = os.path.join(os.path.dirname(path), stem + CANVAS_EXT)
+        if os.path.exists(new) and os.path.normcase(new) != os.path.normcase(path):
+            messagebox.showwarning("That name is taken",
+                                   f"There is already a project called “{stem}”. "
+                                   "Please pick another name.", parent=self)
+            return False
+        try:
+            os.replace(path, new)
+        except OSError as ex:
+            messagebox.showerror("Oh no!", f"I couldn't rename it:\n{ex}")
+            return False
+        key = os.path.normcase(os.path.abspath(path))
+        self.settings["recent"] = [new if os.path.normcase(os.path.abspath(r)) == key else r
+                                   for r in self.recent_paths()]
+        save_settings(self.settings)
+        if self.canvas_path and os.path.normcase(os.path.abspath(self.canvas_path)) == key:
+            self.canvas_path = new
+            self._update_title()
+        if self.screen == "home":
+            self.home.refresh()
+        self.set_status(f"Renamed to {stem}")
+        return True
 
     # ---- recent projects ---------------------------------------------------------
     def recent_paths(self):

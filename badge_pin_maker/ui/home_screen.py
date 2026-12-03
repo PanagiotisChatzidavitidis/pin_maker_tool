@@ -501,6 +501,12 @@ class HomeScreen(tk.Frame):
         dele.bind("<Button-1>", lambda e, i=info: self.delete(i))
         dele.bind("<Enter>", lambda e: dele.config(fg=T.WARN))
         dele.bind("<Leave>", lambda e: dele.config(fg=T.MUTED))
+        ren = tk.Label(foot, text="Rename", bg=T.CARD, fg=T.MUTED, cursor="hand2",
+                       font=(fam, 9, "underline"))
+        ren.pack(side="right", padx=(0, 10))
+        ren.bind("<Button-1>", lambda e, i=info: self.app.rename_project(i["path"]))
+        ren.bind("<Enter>", lambda e: ren.config(fg=T.TEAL))
+        ren.bind("<Leave>", lambda e: ren.config(fg=T.MUTED))
 
         icon = self._thumb(card, info, T.CARD)
         icon.pack(pady=(24, 10))
@@ -514,8 +520,8 @@ class HomeScreen(tk.Frame):
                              f"{info['paper']}  ·  {info['pin']}  ·  {n} pin{'s' if n != 1 else ''}"))
         sub.pack(pady=(3, 0))
 
-        self._make_clickable(outer, (card, icon, name, sub, foot, date, dele),
-                             lambda p=info["path"]: self.app.open_path(p), skip=(dele,))
+        self._make_clickable(outer, (card, icon, name, sub, foot, date, dele, ren),
+                             lambda p=info["path"]: self.app.open_path(p), skip=(dele, ren))
         return outer
 
     def _make_clickable(self, outer, widgets, action, skip=(), rest=None, on_paint=None):

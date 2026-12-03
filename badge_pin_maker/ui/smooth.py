@@ -259,6 +259,10 @@ def nav_icon(kind, colour, bg, size=20):
             for x, y in ((m - 3.2, m - 1.8), (m + 0.2, m - 3.6), (m + 3.4, m - 0.6),
                          (m - 1.2, m + 3.2)):
                 _oval(d, k, x, y, 1.25, colour)
+        elif kind == "pencil":                    # a pencil lying diagonally
+            _line(d, k, [(size - 4.5, 4.5), (size - 2.5, 6.5), (7, size - 3), (3.5, size - 3),
+                         (3.5, size - 6.5), (size - 4.5, 4.5)], colour, w)
+            _line(d, k, [(size - 7.5, 7.5), (size - 5.5, 9.5)], colour, w)
         elif kind == "face":
             _oval(d, k, m, m, size / 2 - 2, bg, outline=colour, width=w)
             _oval(d, k, m - 3, m - 1.5, 1.2, colour)
