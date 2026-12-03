@@ -17,19 +17,23 @@ class PageChip(tk.Canvas):
     """One page's card. It is drawn again by PageStrip whenever anything about the page changes."""
     W, H = 214, 60
 
-    def __init__(self, parent, app, i, fam):
+    def __init__(self, parent, app, i, fam, ghost=False):
         super().__init__(parent, width=self.W, height=self.H, bg=T.BG, highlightthickness=0,
                          cursor="hand2")
         self.app, self.i, self.fam = app, i, fam
         self._hover = False
+        self.faded = False                             # the card being dragged is dimmed
         self._more = None                              # the ⋯ button's box, when it has one
-        self.bind("<ButtonPress-1>", self._press)
-        self.bind("<B1-Motion>", self._drag)
-        self.bind("<ButtonRelease-1>", self._release)
-        self.bind("<Button-3>", lambda e: self.app.page_menu(self.i, e))
-        self.bind("<Button-2>", lambda e: self.app.page_menu(self.i, e))
-        self.bind("<Enter>", lambda e: self._set_hover(True))
-        self.bind("<Leave>", lambda e: self._set_hover(False))
+        if not ghost:                                  # the floating copy has no behaviour
+            self.bind("<ButtonPress-1>", self._press)
+            self.bind("<B1-Motion>", self._drag)
+            self.bind("<ButtonRelease-1>", self._release)
+            self.bind("<Button-3>", lambda e: self.app.page_menu(self.i, e))
+            self.bind("<Button-2>", lambda e: self.app.page_menu(self.i, e))
+            self.bind("<Enter>", lambda e: self._set_hover(True))
+            self.bind("<Leave>", lambda e: self._set_hover(False))
+        else:
+            self._hover = True
         self.draw()
 
     def _set_hover(self, on):
@@ -38,18 +42,20 @@ class PageChip(tk.Canvas):
 
     def _press(self, e):
         self._x0, self._moved = e.x_root, False
-        self.app.strip.cv.scan_mark(e.x_root, 0)
 
     def _drag(self, e):
-        """Dragging a card slides the whole strip sideways (it is not a click)."""
-        if abs(e.x_root - self._x0) > 5:
+        """Holding a card and moving the mouse picks the page up to put it somewhere else."""
+        if not self._moved and abs(e.x_root - self._x0) <= 5:
+            return
+        if not self._moved:
             self._moved = True
-        if self._moved:
-            self.app.strip.cv.scan_dragto(e.x_root, 0, gain=1)
-            self.app.strip.sync_arrows()
+            self.app.strip.drag_start(self, e)
+        self.app.strip.drag_move(e)
 
     def _release(self, e):
-        if not self._moved:
+        if self._moved:
+            self.app.strip.drag_end(self, e)
+        else:
             self._click(e)
 
     def _click(self, e):
@@ -68,6 +74,11 @@ class PageChip(tk.Canvas):
         edge = T.TEAL if on else (T.MUTED if self._hover else T.BORDER)
         round_rect(self, 1, 1, self.W - 1, self.H - 1, 12,
                    fill=T.CARD if on or self._hover else T.BG, outline=edge, width=2 if on else 1)
+        if self.faded:                                 # the card is up in the air: an empty slot
+            self.delete("all")
+            round_rect(self, 1, 1, self.W - 1, self.H - 1, 12, fill=T.BG, outline=T.BORDER,
+                       dash=(4, 3))
+            return
         # the miniature: the paper with a dot for every pin place
         bw, bh = 38, 44
         pw, ph = L["page_w"], L["page_h"]
@@ -124,6 +135,7 @@ class PageStrip(tk.Frame):
         self._win = self.cv.create_window(0, 0, window=self.row, anchor="nw")
         self.row.bind("<Configure>", self._row_resized)
         self.chips = []
+        self._drag = None
         for w in (self.cv, self.row):
             w.bind("<MouseWheel>", self._wheel)
             w.bind("<Button-4>", lambda e: self._wheel(type("E", (), {"delta": 1})))
@@ -131,6 +143,73 @@ class PageStrip(tk.Frame):
             w.bind("<ButtonPress-1>", lambda e: self.cv.scan_mark(e.x_root, 0))
             w.bind("<B1-Motion>", lambda e: (self.cv.scan_dragto(e.x_root, 0, gain=1),
                                              self.sync_arrows()))
+
+    # ---- dragging a card to put its page somewhere else ----
+    def drag_start(self, chip, e):
+        """Lift the card: a copy follows the mouse, a bar shows where it would land."""
+        self._drag = dict(chip=chip, ghost=None, to=chip.i, job=None)
+        chip.faded = True
+        chip.draw()
+        top = self.app.editor
+        ghost = PageChip(top, self.app, chip.i, self.fam, ghost=True)
+        ghost.config(cursor="fleur")
+        self._drag["ghost"] = ghost
+        self._bar = tk.Frame(self.row, bg=T.TEAL, width=4, height=PageChip.H - 8)
+        self._autoscroll()
+
+    def drag_move(self, e):
+        """Follow the mouse, work out where the card would land, and show the bar there."""
+        d = getattr(self, "_drag", None)
+        if not d:
+            return
+        top = self.app.editor
+        d["ghost"].place(x=e.x_root - top.winfo_rootx() - PageChip.W // 2,
+                         y=e.y_root - top.winfo_rooty() - PageChip.H // 2)
+        tk.Misc.lift(d["ghost"])
+        d["x"] = e.x_root
+        others = [c for c in self.chips if c is not d["chip"]]
+        to = sum(1 for c in others if c.winfo_rootx() + PageChip.W / 2 < e.x_root)
+        d["to"] = to
+        # the bar sits in the gap before the card that will come after the dropped one
+        if to < len(others):
+            x = others[to].winfo_x() - 6
+        elif others:
+            x = others[-1].winfo_x() + PageChip.W + 2
+        else:
+            x = 0
+        self._bar.place(x=max(0, x), y=4)
+        self._bar.lift()
+
+    def _autoscroll(self):
+        """Near the left or right end of the strip, keep sliding it while the card is held."""
+        d = getattr(self, "_drag", None)
+        if not d:
+            return
+        x = d.get("x")
+        if x is not None:
+            left = self.cv.winfo_rootx()
+            right = left + self.cv.winfo_width()
+            step = 14 if x > right - 50 else -14 if x < left + 50 else 0
+            if step:
+                self.cv.xview_scroll(step, "units")
+                self.sync_arrows()
+        d["job"] = self.after(30, self._autoscroll)
+
+    def drag_end(self, chip, e):
+        """Drop: the page moves to where the bar was (nothing happens if that is where it was)."""
+        d = getattr(self, "_drag", None)
+        self._drag = None
+        if not d:
+            return
+        if d["job"]:
+            self.after_cancel(d["job"])
+        d["ghost"].destroy()
+        self._bar.destroy()
+        chip.faded = False
+        if d["to"] != chip.i:
+            self.app.move_page_to(chip.i, d["to"])
+        else:
+            chip.draw()
 
     def _row_resized(self, e):
         self.cv.configure(scrollregion=(0, 0, e.width, PageChip.H))

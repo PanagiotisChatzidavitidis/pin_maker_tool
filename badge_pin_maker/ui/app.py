@@ -1282,6 +1282,19 @@ class BadgeApp(RootBase):
         self.redraw()
         self.strip.refresh()
 
+    def move_page_to(self, i, j):
+        """Put page ``i`` at place ``j`` (as dragged on the strip). The open page stays open."""
+        if i == j or not (0 <= i < len(self.pages) and 0 <= j < len(self.pages)):
+            return
+        self._stash()
+        cur = self.pages[self.page_i]
+        self.pages.insert(j, self.pages.pop(i))
+        self.page_i = next(k for k, p in enumerate(self.pages) if p is cur)
+        self._mark_dirty()
+        self._sync_paper_lock()
+        self.redraw()
+        self.strip.refresh()
+
     def page_menu(self, i, e):
         """The little menu of a page card."""
         m = tk.Menu(self, tearoff=0, bg=T.CARD, fg=T.TEXT, activebackground=T.TEAL,
