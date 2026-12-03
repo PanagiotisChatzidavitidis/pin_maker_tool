@@ -42,26 +42,48 @@ def _path(canv, pts, x, y):
 
 
 def build_pdf(path, layout, pin, slots, guides=True, dpi=EXPORT_DPI, progress=None):
-    """Write the sheet to ``path`` as a PDF.
+    """Write one sheet to ``path`` as a PDF (see build_pdf_pages)."""
+    build_pdf_pages(path, [dict(layout=layout, pin=pin, slots=slots)], guides, dpi, progress)
 
-    layout comes from compute_layout(); pin describes the pin (its shape, the paper shape's
-    width and height w x h in mm, and the finished face fw x fh inside it); slots maps a
-    position number to its Art. guides draws the dotted ring around the pin's finished face,
-    dpi is the resolution of the embedded images, and progress (optional) is called as
-    progress(done, total) after each pin.
+
+def build_pdf_pages(path, pages, guides=True, dpi=EXPORT_DPI, progress=None):
+    """Write the pages to ``path`` as one PDF, one PDF page for each entry of ``pages``.
+
+    Every entry is a dict with a layout (from compute_layout()), a pin (its shape, the paper
+    shape's width and height w x h in mm, and the finished face fw x fh inside it) and slots
+    (position number -> Art). Pages can have different pins, so each is drawn from its own
+    entry. guides draws the dotted ring around the pin's finished face, dpi is the resolution
+    of the embedded images, and progress (optional) is called as progress(done, total) after
+    each pin.
     """
+    c = None
+    total = sum(sum(1 for i in range(len(pg["layout"]["points"])) if i in pg["slots"])
+                for pg in pages)
+    done = 0
+    pool = ThreadPoolExecutor(max_workers=4)
+    for pg in pages:
+        layout, pin, slots = pg["layout"], pg["pin"], pg["slots"]
+        W, H = layout["page_w"], layout["page_h"]
+        if c is None:
+            c = pdfcanvas.Canvas(path, pagesize=(W * MM, H * MM))
+            c.setTitle("Pin sheet")
+        else:
+            c.setPageSize((W * MM, H * MM))
+        done = _draw_page(c, pool, layout, pin, slots, guides, dpi, progress, done, total)
+        c.showPage()
+    pool.shutdown()
+    c.save()
+
+
+def _draw_page(c, pool, layout, pin, slots, guides, dpi, progress, done, total):
+    """Draw one sheet's pins onto the current PDF page. Returns the running count of pins."""
     W, H = layout["page_w"], layout["page_h"]
     shape, pw, ph = pin["shape"], pin["w"], pin["h"]
-    c = pdfcanvas.Canvas(path, pagesize=(W * MM, H * MM))
-    c.setTitle("Pin sheet")
     cut = outline(shape, pw, ph)
     face = outline(shape, pin["fw"], pin["fh"])
-    total = sum(1 for i in range(len(layout["points"])) if i in slots)
-    done = 0
     # Rendering the pictures is the slow part. An image + view used on several pins is rendered
     # only once, and several are rendered at the same time (Pillow does that work outside
     # Python's lock). The pins are still drawn in order, each as soon as its picture is ready.
-    pool = ThreadPoolExecutor(max_workers=4)
     cache = {}
     for idx in range(len(layout["points"])):
         art = slots.get(idx)
@@ -110,7 +132,4 @@ def build_pdf(path, layout, pin, slots, guides=True, dpi=EXPORT_DPI, progress=No
         done += 1
         if progress:
             progress(done, total)
-
-    pool.shutdown()
-    c.showPage()
-    c.save()
+    return done

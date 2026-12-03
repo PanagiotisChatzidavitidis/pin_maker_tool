@@ -2,7 +2,7 @@
 
 It is opened from the Options button on the start screen and in the editor. It holds the
 display mode (full screen or windowed), the light and dark themes, the tutorial and the
-canvases folder, and a button that puts everything back to its default.
+projects folder, and a button that puts everything back to its default.
 """
 
 import tkinter as tk
@@ -32,7 +32,7 @@ class OptionsDialog(Screen):
         """Fill the window with the current theme's colours. It is called again after a theme
         change, so the window itself changes colour too.
 
-        Layout: a header with the logo, then two columns: Display and Canvases folder on the
+        Layout: a header with the logo, then two columns: Display and Projects folder on the
         left, the Themes on the right, and a footer bar with Restore defaults and Return.
         """
         keep = getattr(self, "_cover_cv", None)             # the loading cover stays
@@ -128,10 +128,10 @@ class OptionsDialog(Screen):
                                  lambda t=theme_id: self._theme_picked(t), fam, bg=T.CARD)
                 tile.pack(fill="x", pady=(0, 5))
 
-        # ---- right: canvases folder, under the themes
+        # ---- right: projects folder, under the themes
         f = self._card(right, "folder", "Your files", pady=(12, 0))
         self.folder_lbl = self._folder_row(
-            f, "Canvases", "Your saved sheets", app.canvases_dir(), change=self._change_folder)
+            f, "Projects", "Your saved projects", app.canvases_dir(), change=self._change_folder)
         tk.Frame(f, bg=T.BORDER, height=1).pack(fill="x", pady=8)
         self.pdf_lbl = self._folder_row(
             f, "PDFs", "Sheets you export for printing", app._dir("export_dir"),
@@ -221,7 +221,7 @@ class OptionsDialog(Screen):
         if not messagebox.askyesno(
                 "Restore defaults",
                 "Put every option back to its default?\n\nThis resets the window mode, "
-                "the theme and the canvases folder. Your canvases are not touched.",
+                "the theme and the projects folder. Your projects are not touched.",
                 parent=self.app, yes="Restore", no="Keep my options"):
             return
         self.app.restore_defaults(done=self._rebuild)
@@ -273,7 +273,7 @@ class OptionsDialog(Screen):
         lbl.config(text=path if len(path) <= 60 else path[:24] + "…" + path[-34:])
 
     def _change_folder(self):
-        """Pick another canvases folder."""
+        """Pick another projects folder."""
         if self.app.choose_canvases_folder(parent=self.app):
             self._set_path(self.folder_lbl, self.app.canvases_dir())
 

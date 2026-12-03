@@ -25,9 +25,9 @@ def _groups(mod):
             ("Delete", "Remove all the ticked pins"),
             ("Esc", "Leave selecting"),
         ]),
-        ("Canvas", [
-            (f"{mod}+N", "New canvas"),
-            (f"{mod}+O", "Open a canvas"),
+        ("Project", [
+            (f"{mod}+N", "New project"),
+            (f"{mod}+O", "Open a project"),
             (f"{mod}+S", "Save"),
             (f"{mod}+Shift+S", "Save as…"),
             (f"{mod}+E", "Export PDF"),

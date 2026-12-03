@@ -29,21 +29,21 @@ HOME_STEPS = [
      "print on one sheet.\n\nPress Next (or the right arrow key) to begin. You can skip "
      "whenever you like. I won't be offended. Much.",
      None),
-    ("Start a new canvas",
-     "A canvas is one printable sheet of pins. Click New canvas, give it a name, and we're "
+    ("Start a new project",
+     "A project is a set of printable pin sheets, one page for each size or shape. Click New project, give it a name, and we're "
      "off! I'll keep a safety copy of your work every few seconds, so nothing gets lost.",
      lambda a: a.home.btn_new),
     ("Open one you already have",
-     "Got a canvas file from a friend, or saved somewhere else? Browse for a canvas opens "
-     "it. Canvases are saved as .pinproj files.",
+     "Got a project file from a friend, or saved somewhere else? Browse for a project opens "
+     "it. Projects are saved as .pinproj files.",
      lambda a: a.home.btn_browse),
-    ("Your canvases live here",
-     "Every canvas you make shows up as a card in this grid. Click a card to open it. The "
-     "first tile starts a new canvas too. Delete removes one, but I always ask first, and "
+    ("Your projects live here",
+     "Every project you make shows up as a card in this grid. Click a card to open it. The "
+     "first tile starts a new project too. Delete removes one, but I always ask first, and "
      "your pictures are never touched.",
      lambda a: a.home.body),
     ("Find things fast",
-     "Lots of canvases? Type in Search to narrow them down, or use Sort by to put them in "
+     "Lots of projects? Type in Search to narrow them down, or use Sort by to put them in "
      "the order you like, for example by when you edited or opened them.",
      lambda a: a.home.search_row),
     ("Make it yours",
@@ -52,7 +52,7 @@ HOME_STEPS = [
      "You can also bring this tour back any time. About shows the version and who drew me!",
      lambda a: a.home.more_row),
     ("Ready when you are!",
-     "That's the start screen! Click New canvas and I'll show you the editor too.\n\nIf you'd "
+     "That's the start screen! Click New project and I'll show you the editor too.\n\nIf you'd "
      "rather not see tips, switch on \"Don't show tips again\" below, or turn them off in "
      "Options, under Tutorial.",
      None),
@@ -97,7 +97,7 @@ EDITOR_STEPS = [
      lambda a: a.zoom_row),
     ("Oops? No problem!",
      "Undo and Redo ({mod}+Z and {mod}+Y) take back or bring back almost anything. I keep a "
-     "safety copy while you work, but Save ({mod}+S) writes your canvas file for sure.",
+     "safety copy while you work, but Save ({mod}+S) writes your project file for sure.",
      lambda a: [a.btn_undo, a.btn_redo, a.nav_row]),
     ("Ready to print?",
      "Preview pins shows your pins as a picture for customers, Export PDF makes a file you can print anywhere, and Print sends the sheet straight to "
@@ -105,7 +105,7 @@ EDITOR_STEPS = [
      "pins come out exactly the size you chose.",
      lambda a: a.export_row),
     ("Back to the menu",
-     "Menu takes you to all your canvases ({mod}+H). I'll ask first if there's "
+     "Menu takes you to all your projects ({mod}+H). I'll ask first if there's "
      "something you haven't saved yet.",
      lambda a: a.btn_back),
     ("You did it!",

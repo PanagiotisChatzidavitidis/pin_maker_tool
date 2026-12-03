@@ -1,7 +1,7 @@
-"""Peeking into saved canvas (.pinproj) files for the start screen's list.
+"""Peeking into saved project (.pinproj) files for the start screen's list.
 
 This is deliberately cheap: it reads names, sizes and where the first image sits, but never
-loads a full-size image, so listing many canvases stays fast.
+loads a full-size image, so listing many projects stays fast.
 """
 
 import json
@@ -32,19 +32,23 @@ def read_canvas_info(path):
         return None
     if not isinstance(data, dict) or data.get("app") != "badge-pin-maker":
         return None
-    paper = str(data.get("paper", ""))
-    pin = str(data.get("pin", ""))
-    paper = paper_short(paper_from_saved(paper)[0])
-    shape = data.get("shape") if data.get("shape") in SHAPES else "Round"
-    pin = pin_short(pin_from_saved(pin, shape), data.get("diameter"), shape,
-                    data.get("height"))
+    paper = paper_short(paper_from_saved(str(data.get("paper", "")))[0])
+    # version 2 files have a list of pages, older ones are a single sheet
+    pages = [p for p in data.get("pages", []) if isinstance(p, dict)] or [data]
+    first = pages[0]
+    shape = first.get("shape") if first.get("shape") in SHAPES else "Round"
+    pin = pin_short(pin_from_saved(str(first.get("pin", "")), shape), first.get("diameter"),
+                    shape, first.get("height"))
+    if len({(p.get("shape"), p.get("pin"), p.get("diameter"), p.get("height"))
+            for p in pages}) > 1:
+        pin = "Mixed pins"
+    slots = [(n, s) for n, p in enumerate(pages) for s in p.get("slots", [])
+             if isinstance(s, dict)]
     info = dict(path=path, name=os.path.splitext(os.path.basename(path))[0],
-                mtime=mtime, paper=paper, pin=pin, pins=0, art=None)
-    slots = [s for s in data.get("slots", []) if isinstance(s, dict)]
-    info["pins"] = len(slots)
+                mtime=mtime, paper=paper, pin=pin, pins=len(slots), pages=len(pages), art=None)
     base = os.path.dirname(os.path.abspath(path))
     images = data.get("photos", [])
-    for sl in sorted(slots, key=lambda s: s.get("slot", 0)):
+    for _n, sl in sorted(slots, key=lambda t: (t[0], t[1].get("slot", 0))):
         try:
             image = _resolve_image(images[int(sl["photo"])], base)
             if image:

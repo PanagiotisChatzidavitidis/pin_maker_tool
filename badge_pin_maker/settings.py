@@ -74,7 +74,7 @@ def save_settings(data):
 
 
 # ---- your own files: one tidy folder in Documents ------------------------------------
-#   Documents/Ozzie's Pin Studio/Canvases   the canvas files
+#   Documents/Ozzie's Pin Studio/Projects   the project files
 #   Documents/Ozzie's Pin Studio/PDFs       the PDFs you export
 
 def library_dir():
@@ -94,11 +94,24 @@ def legacy_canvases_dir():
     return None
 
 
+def _adopt_canvases_folder(new):
+    """The folder used to be called "Canvases". If it is still there and "Projects" is not,
+    give it its new name (everything inside comes along). Failing is harmless.
+    """
+    old = os.path.join(library_dir(), "Canvases")
+    try:
+        if os.path.isdir(old) and not os.path.exists(new):
+            os.rename(old, new)
+    except OSError:
+        pass
+
+
 def default_canvases_dir():
     """Where canvases are kept unless the person picked another folder. Someone who already
     has an old canvases folder (and no new one yet) keeps using it until they tidy up.
     """
-    new = os.path.join(library_dir(), "Canvases")
+    new = os.path.join(library_dir(), "Projects")
+    _adopt_canvases_folder(new)
     old = legacy_canvases_dir()
     return old if old and not os.path.isdir(new) else new
 
@@ -113,7 +126,7 @@ def tidy_candidates():
     when the person didn't choose a folder themselves and the new one doesn't exist yet.
     """
     old = legacy_canvases_dir()
-    if not old or os.path.isdir(os.path.join(library_dir(), "Canvases")):
+    if not old or os.path.isdir(os.path.join(library_dir(), "Projects")):
         return []
     try:
         return sorted(n for n in os.listdir(old) if n.lower().endswith(".pinproj"))
@@ -122,12 +135,12 @@ def tidy_candidates():
 
 
 def tidy_legacy(settings):
-    """Move the canvases from the old folder into Documents/Ozzie's Pin Studio/Canvases and
+    """Move the canvases from the old folder into Documents/Ozzie's Pin Studio/Projects and
     point the recent list at them. Returns how many were moved. The old folder is removed if
     it ends up empty; anything else in it stays where it is.
     """
     old, names = legacy_canvases_dir(), tidy_candidates()
-    new = os.path.join(library_dir(), "Canvases")
+    new = os.path.join(library_dir(), "Projects")
     if not old or not names:
         return 0
     os.makedirs(new, exist_ok=True)

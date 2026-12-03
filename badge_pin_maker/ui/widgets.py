@@ -615,7 +615,7 @@ class SearchField(_Pill):
     cross to clear it. ``variable`` holds the text.
     """
 
-    def __init__(self, parent, variable, hint="Search canvases", width=340, family="TkDefaultFont"):
+    def __init__(self, parent, variable, hint="Search projects", width=340, family="TkDefaultFont"):
         super().__init__(parent, width)
         self.var = variable
         self._icon = smooth.nav_icon("search", T.MUTED, T.CARD, 18)
