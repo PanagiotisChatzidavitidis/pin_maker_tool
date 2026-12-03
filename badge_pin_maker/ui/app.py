@@ -1219,7 +1219,6 @@ class BadgeApp(RootBase):
         self.pages.insert(self.page_i + 1, self._page_dict(f"Page {n}"))
         self._mark_dirty()
         self._open_page(self.page_i + 1)
-        self.toasts.show("page_added", name=self.pages[self.page_i]["name"])
 
     def duplicate_page(self, i):
         """A copy of page ``i`` (settings and pins) right after it."""

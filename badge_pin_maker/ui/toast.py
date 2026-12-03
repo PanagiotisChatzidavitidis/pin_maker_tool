@@ -30,10 +30,6 @@ MESSAGES = {
         ("A fresh project!", "“{name}” is ready. Go make something lovely."),
         ("Blank sheet, big ideas", "“{name}” is all yours."),
     ],
-    "page_added": [
-        ("New page!", "“{name}” is ready, with the same pins as the last page."),
-        ("One more page", "“{name}” is empty and waiting. Change its pin if you like."),
-    ],
     "opened": [
         ("Welcome back!", "“{name}” is open and waiting for you."),
         ("There it is!", "I found “{name}” right where you left it."),
