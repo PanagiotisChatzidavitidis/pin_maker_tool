@@ -9,14 +9,46 @@ from tkinter import ttk
 from . import smooth, theme as T
 
 
+class RoundCard(tk.Canvas):
+    """A card with rounded corners: a smooth plate painted behind a frame that holds the
+    contents (``inner``). The card is as tall as its contents and as wide as its parent.
+    """
+    PADX, PADY, RADIUS = 16, 12, 16
+
+    def __init__(self, parent):
+        super().__init__(parent, bg=T.BG, highlightthickness=0, width=10, height=40)
+        self.inner = ttk.Frame(self, style="Card.TFrame")
+        self._win = self.create_window(self.PADX, self.PADY, window=self.inner, anchor="nw")
+        self._art, self._size = None, (0, 0)
+        self.bind("<Configure>", self._resized)
+        self.inner.bind("<Configure>", self._fit)
+
+    def _fit(self, _e=None):
+        """The contents changed size: make the card as tall as they need."""
+        h = self.inner.winfo_reqheight() + 2 * self.PADY
+        w = self.inner.winfo_reqwidth() + 2 * self.PADX
+        if int(self.cget("height")) != h or int(self.cget("width")) != w:
+            self.configure(height=h, width=w)
+
+    def _resized(self, e):
+        """The card was given a new size: stretch the contents across it, repaint the plate."""
+        w, h = e.width, e.height
+        self.itemconfigure(self._win, width=max(1, w - 2 * self.PADX))
+        if (w, h) != self._size and w > 20 and h > 20:
+            self._size = (w, h)
+            self._art = smooth.plate(w, h, T.BG, T.CARD, T.BORDER, 1, radius=self.RADIUS)
+            self.delete("plate")
+            self.create_image(0, 0, image=self._art, anchor="nw", tags="plate")
+            self.tag_lower("plate")
+
+
 def make_card(parent, title, pady=(0, 10), desc=None):
-    """A bordered card with an optional title and a muted line of description under it.
+    """A rounded card with an optional title and a muted line of description under it.
     Returns the inner frame to put widgets in.
     """
-    outer = tk.Frame(parent, bg=T.BORDER)
-    outer.pack(fill="x", pady=pady)
-    inner = ttk.Frame(outer, style="Card.TFrame", padding=(14, 10))
-    inner.pack(fill="both", expand=True, padx=1, pady=1)
+    card = RoundCard(parent)
+    card.pack(fill="x", pady=pady)
+    inner = card.inner
     if title:
         ttk.Label(inner, text=title, style="CardTitle.TLabel").pack(
             anchor="w", pady=(0, 2 if desc else 6))

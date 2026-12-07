@@ -711,9 +711,6 @@ class BadgeApp(RootBase):
         self.status_lbl = tk.Label(status, bg=T.CARD, fg=T.MUTED, anchor="w", padx=14, pady=6,
                                    font=(self.base_font[0], 9))
         self.status_lbl.pack(side="left")
-        tk.Label(status, bg=T.CARD, fg=T.MUTED, padx=14, font=(self.base_font[0], 9),
-                 text=f"{MOD_LABEL}+Z undo  ·  {MOD_LABEL}+S save  ·  {MOD_LABEL}+H menu"
-                 ).pack(side="right")
         self.export_bar = ttk.Progressbar(status, length=160, mode="determinate",
                                           style="Teal.Horizontal.TProgressbar")
 
@@ -730,14 +727,27 @@ class BadgeApp(RootBase):
         self.btn_undo = IconButton(head, "undo", self.undo, f"Undo  ({MOD_LABEL}+Z)",
                                    on_tip=self._tip)
         self.btn_undo.pack(side="right", padx=(0, 4))
-        namebox = tk.Frame(head, bg=T.BG, cursor="hand2")
-        namebox.pack(side="left")
+        column = tk.Frame(head, bg=T.BG)
+        column.pack(side="left")
+        namebox = tk.Frame(column, bg=T.BG, cursor="hand2")
+        namebox.pack(anchor="w")
         self.proj_name = tk.Label(namebox, bg=T.BG, fg=T.PETROL, font=("Georgia", 15, "bold"),
                                   cursor="hand2")
         self.proj_name.pack(side="left")
         self._pencil = smooth.nav_icon("pencil", T.MUTED, T.BG, 18)
         pen = tk.Label(namebox, image=self._pencil, bg=T.BG, bd=0, cursor="hand2")
         pen.pack(side="left", padx=(6, 0))
+        # a quiet line under the name: is everything saved?
+        saved = tk.Frame(column, bg=T.BG, cursor="hand2")
+        saved.pack(anchor="w", pady=(1, 0))
+        self.save_dot = tk.Canvas(saved, width=10, height=10, bg=T.BG, highlightthickness=0)
+        self.save_dot.pack(side="left", padx=(1, 6))
+        self.save_lbl = tk.Label(saved, bg=T.BG, fg=T.MUTED, font=(self.base_font[0], 9),
+                                 cursor="hand2")
+        self.save_lbl.pack(side="left")
+        for w in (saved, self.save_dot, self.save_lbl):
+            w.bind("<Button-1>", lambda e: self.save_canvas())
+        self._saved_job = None
         for w in (namebox, self.proj_name, pen):
             w.bind("<Button-1>", lambda e: self.rename_project())
             w.bind("<Enter>", lambda e: self._tip("Rename this project"))
@@ -832,9 +842,12 @@ class BadgeApp(RootBase):
             tile.grid(row=0, column=c, sticky="nsew", padx=(0 if c == 0 else 8, 0))
 
         self._build_select_bar(right)
-        self._build_zoom_bar(right)
-        self.strip = PageStrip(right, self)
-        self.strip.pack(side="bottom", fill="x", pady=(10, 0))
+        # one dock under the sheet: the pages on the left, the view controls on the right
+        dock = tk.Frame(right, bg=T.BG)
+        dock.pack(side="bottom", fill="x", pady=(10, 0))
+        self._build_zoom_bar(dock)
+        self.strip = PageStrip(dock, self)
+        self.strip.pack(side="left", fill="x", expand=True)
         self.cv = tk.Canvas(right, bg=T.BLUSH, highlightthickness=0)
         self.cv.pack(fill="both", expand=True, pady=(10, 0))
         self.cv.bind("<Configure>", lambda e: self.schedule_redraw())
@@ -855,6 +868,8 @@ class BadgeApp(RootBase):
         if DND_FILES:
             self.cv.drop_target_register(DND_FILES)
             self.cv.dnd_bind("<<Drop>>", self.on_drop)
+            self.cv.dnd_bind("<<DropEnter>>", self._drop_glow)
+            self.cv.dnd_bind("<<DropLeave>>", self._drop_unglow)
         self.strip.refresh()
         self._sync_paper_lock()
 
@@ -1075,6 +1090,28 @@ class BadgeApp(RootBase):
         name = (os.path.splitext(os.path.basename(self.canvas_path))[0]
                 if self.canvas_path else "Untitled")
         lbl.config(text=name if len(name) <= 17 else name[:16].rstrip() + "…")
+        self._sync_saved_line()
+
+    def _sync_saved_line(self, just_saved=False):
+        """The line under the project name: "Saved just now", "All changes saved" or, in the
+        warning colour, "Unsaved changes · click to save".
+        """
+        lbl = getattr(self, "save_lbl", None)
+        if lbl is None:
+            return
+        if self._saved_job:
+            self.after_cancel(self._saved_job)
+            self._saved_job = None
+        dot = self.save_dot
+        dot.delete("all")
+        if self.dirty:
+            lbl.config(text="Unsaved changes · click to save", fg=T.WARN)
+            dot.create_oval(1, 1, 9, 9, fill=T.WARN, outline="")
+        else:
+            lbl.config(text="Saved just now" if just_saved else "All changes saved", fg=T.MUTED)
+            dot.create_oval(1, 1, 9, 9, fill=T.TEAL, outline="")
+            if just_saved:
+                self._saved_job = self.after(6000, self._sync_saved_line)
 
     def _mark_dirty(self):
         """Note that the project has unsaved changes."""
@@ -1082,11 +1119,12 @@ class BadgeApp(RootBase):
             self.dirty = True
             self._update_title()
 
-    def _mark_clean(self):
-        """Note that the project was just saved."""
+    def _mark_clean(self, saved=False):
+        """Note that the project is now saved (``saved``: the person just saved it)."""
         self.dirty = False
         self._clear_recovery()
         self._update_title()
+        self._sync_saved_line(just_saved=saved)
 
     def _tip(self, text):
         """Show (or, given None, hide) a button's hint in the status bar."""
@@ -1620,10 +1658,23 @@ class BadgeApp(RootBase):
         self.settings["image_dir"] = os.path.dirname(paths[0])
         self.add_images(paths, start)
 
+    def _drop_glow(self, event):
+        """Files are being held over the sheet: outline it so it is clear they can be dropped."""
+        w, h = self.cv.winfo_width(), self.cv.winfo_height()
+        self.cv.delete("glow")
+        self.cv.create_rectangle(4, 4, w - 4, h - 4, outline=T.TEAL, width=4, dash=(10, 6),
+                                 tags="glow")
+        return event.action
+
+    def _drop_unglow(self, event):
+        self.cv.delete("glow")
+        return event.action
+
     def on_drop(self, event):
         """Image files were dropped onto the sheet: add them, starting at the circle they
         landed on.
         """
+        self.cv.delete("glow")
         paths = list(self.tk.splitlist(event.data))
         x = event.x_root - self.cv.winfo_rootx()
         y = event.y_root - self.cv.winfo_rooty()
@@ -2064,6 +2115,7 @@ class BadgeApp(RootBase):
         self._sync_zoom_bar()
         self._sync_undo_buttons()
         n, filled = self._n(), self._filled()
+        self._draw_page_label(p, n, filled)
         self._update_stats(L, n, filled, low)
         if n == 0:
             cv.create_text(cw / 2, ch / 2, fill=T.ERR,
@@ -2249,13 +2301,11 @@ class BadgeApp(RootBase):
         The slider works on a log scale, so every step feels the same size.
         """
         bar = self.zoom_row = tk.Frame(parent, bg=T.BG)
-        bar.pack(side="bottom", fill="x", pady=(8, 0))
+        bar.pack(side="right", padx=(16, 0))
         fam = self.base_font[0]
         Toggle(bar, self.v_guides, bg=T.BG).pack(side="left")
         tk.Label(bar, text="Safe area", bg=T.BG, fg=T.TEXT, font=(fam, 10)).pack(
-            side="left", padx=(6, 18))
-        tk.Label(bar, text=f"{MOD_LABEL} + scroll to zoom   ·   Space + drag to move", bg=T.BG,
-                 fg=T.MUTED, font=(fam, 9)).pack(side="left")
+            side="left", padx=(6, 22))
 
         def step_btn(text, cmd):
             lbl = tk.Label(bar, text=text, bg=T.BG, fg=T.TEAL, cursor="hand2", width=2,
@@ -2318,6 +2368,34 @@ class BadgeApp(RootBase):
             return
         if self._draw_hud():
             self._hud_job = self.after(30, self._hud_tick)
+
+    def _draw_page_label(self, p, n, filled):
+        """Two small pills on the sheet view: which page this is (top left), and, while the
+        page is empty, how to start (bottom middle).
+        """
+        cv = self.cv
+        cv.delete("pagelbl")
+        if n == 0:
+            return
+        cw, ch = max(cv.winfo_width(), 50), max(cv.winfo_height(), 50)
+        fam = self.base_font[0]
+
+        def pill(x, y, text, anchor, weight="normal", fg=T.TEXT):
+            t = cv.create_text(x, y, text=text, anchor=anchor, fill=fg, tags="pagelbl",
+                               font=(fam, 10, weight))
+            x0, y0, x1, y1 = cv.bbox(t)
+            box = round_rect(cv, x0 - 12, y0 - 6, x1 + 12, y1 + 6, 12, tags="pagelbl",
+                             fill=T.CARD, outline=T.BORDER)
+            cv.tag_lower(box, t)
+
+        pg = self.pages[self.page_i]
+        pill(26, 24, f"{pg['name']}  ·  {self.page_detail(self.page_i, p, n, filled)}", "w",
+             "bold")
+        if filled == 0 and not self.select_mode:
+            hint = "Click a circle to add a picture"
+            if DND_FILES:
+                hint += "  ·  or drop image files here"
+            pill(cw / 2, ch - 26, hint, "center", fg=T.MUTED)
 
     def _draw_hud(self):
         """A rounded zoom readout at the top of the sheet view that fades after a moment.
@@ -2793,7 +2871,7 @@ class BadgeApp(RootBase):
             messagebox.showerror("Oh no!", f"I couldn't save your project:\n{ex}")
             return False
         self.canvas_path = path
-        self._mark_clean()
+        self._mark_clean(saved=True)
         self._remember_recent(path)
         self.set_status(f"Saved {os.path.basename(path)}")
         if not quiet:

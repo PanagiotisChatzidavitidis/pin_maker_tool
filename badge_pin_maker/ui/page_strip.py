@@ -9,7 +9,6 @@ move left or right, delete.
 import tkinter as tk
 
 from . import theme as T
-from .buttons import Btn
 from .widgets import round_rect
 
 
@@ -119,10 +118,6 @@ class PageStrip(tk.Frame):
         self.app = app
         fam = app.base_font[0]
         self.fam = fam
-        # always visible at the right, in the main colour, so adding a page is easy to find
-        add = Btn(self, "Add page", app.add_page, kind="accent", icon="plus", bg=T.BG,
-                  height=PageChip.H - 8, width=128)
-        add.pack(side="right", padx=(10, 0))
         self.left = _Arrow(self, -1, self._slide)
         self.right = _Arrow(self, 1, self._slide)
         self.right.pack(side="right", padx=(6, 0))
@@ -135,6 +130,7 @@ class PageStrip(tk.Frame):
         self._win = self.cv.create_window(0, 0, window=self.row, anchor="nw")
         self.row.bind("<Configure>", self._row_resized)
         self.chips = []
+        self.addchip = None
         self._drag = None
         for w in (self.cv, self.row):
             w.bind("<MouseWheel>", self._wheel)
@@ -250,7 +246,7 @@ class PageStrip(tk.Frame):
         """Rebuild every card (cheap: a handful of small drawings) and bring the open page
         into view.
         """
-        for c in self.chips:
+        for c in self.chips + ([self.addchip] if self.addchip else []):
             c.destroy()
         self.chips = []
         for i in range(len(self.app.pages)):
@@ -260,6 +256,9 @@ class PageStrip(tk.Frame):
             chip.bind("<Button-4>", lambda e: self._wheel(type("E", (), {"delta": 1})))
             chip.bind("<Button-5>", lambda e: self._wheel(type("E", (), {"delta": -1})))
             self.chips.append(chip)
+        self.addchip = AddChip(self.row, self.app, self.fam)     # right after the last page
+        self.addchip.pack(side="left")
+        self.addchip.bind("<MouseWheel>", self._wheel)
         self.after_idle(self._reveal)
 
     def _reveal(self):
@@ -328,3 +327,32 @@ class _Arrow(tk.Canvas):
         if self._shown:
             self._shown = False
             self._draw()
+
+
+class AddChip(tk.Canvas):
+    """The dashed "New page" card that follows the last page."""
+    W, H = 150, PageChip.H
+
+    def __init__(self, parent, app, fam):
+        super().__init__(parent, width=self.W, height=self.H, bg=T.BG, highlightthickness=0,
+                         cursor="hand2")
+        self.app, self.fam, self._hover = app, fam, False
+        self.bind("<Button-1>", lambda e: self.app.add_page())
+        self.bind("<Enter>", lambda e: self._set(True))
+        self.bind("<Leave>", lambda e: self._set(False))
+        self.draw()
+
+    def _set(self, on):
+        self._hover = on
+        self.draw()
+
+    def draw(self):
+        self.delete("all")
+        round_rect(self, 1, 1, self.W - 1, self.H - 1, 12,
+                   fill=T.SAND if self._hover else T.BG, outline=T.TEAL, width=2, dash=(5, 4))
+        cx, cy = 32, self.H / 2
+        self.create_oval(cx - 13, cy - 13, cx + 13, cy + 13, fill=T.TEAL, outline="")
+        self.create_line(cx - 6, cy, cx + 6, cy, fill=T.ON_PRIMARY, width=2, capstyle="round")
+        self.create_line(cx, cy - 6, cx, cy + 6, fill=T.ON_PRIMARY, width=2, capstyle="round")
+        self.create_text(56, cy, text="New page", anchor="w", fill=T.TEAL,
+                         font=(self.fam, 11, "bold"))
