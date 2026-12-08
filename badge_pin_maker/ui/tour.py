@@ -26,30 +26,31 @@ HOME_STEPS = [
     ("Hi, I'm {n}!",
      "Welcome to Ozzie's Pin Studio! I'm your guide, and I'll show you around in about a "
      "minute. Together we'll turn your favourite pictures into round pin-badge art, ready to "
-     "print on one sheet.\n\nPress Next (or the right arrow key) to begin. You can skip "
-     "whenever you like. I won't be offended. Much.",
+     "print.\n\nPress Next (or the right arrow key) to begin. You can skip whenever you "
+     "like. I won't be offended. Much.",
      None),
     ("Start a new project",
-     "A project is a set of printable pin sheets, one page for each size or shape. Click New project, give it a name, and we're "
-     "off! I'll keep a safety copy of your work every few seconds, so nothing gets lost.",
+     "A project is your whole pin job: one or more pages of pins, all saved together. Click "
+     "New project, give it a name, and we're off! I keep a safety copy of your work every "
+     "few seconds, so nothing gets lost.",
      lambda a: a.home.btn_new),
     ("Open one you already have",
-     "Got a project file from a friend, or saved somewhere else? Browse for a project opens "
-     "it. Projects are saved as .pinproj files.",
+     "Got a project from a friend, or saved somewhere else? Browse for a project opens it. "
+     "Projects are saved as .pinproj files.",
      lambda a: a.home.btn_browse),
     ("Your projects live here",
-     "Every project you make shows up as a card in this grid. Click a card to open it. The "
-     "first tile starts a new project too. Delete removes one, but I always ask first, and "
-     "your pictures are never touched.",
+     "Every project you make shows up as a card in this grid. Click a card to open it, or "
+     "use Rename and Delete along its bottom edge. I always ask before deleting, and your "
+     "pictures are never touched.",
      lambda a: a.home.body),
     ("Find things fast",
      "Lots of projects? Type in Search to narrow them down, or use Sort by to put them in "
      "the order you like, for example by when you edited or opened them.",
      lambda a: a.home.search_row),
     ("Make it yours",
-     "Options is where you pick a theme (there are lots of cosy ones), switch between full "
+     "Options is where you pick a theme (all of them cosy, I checked!), switch between full "
      "screen and windowed, and choose which of us guides you: Ozzie, Mr Ozzie or Ms Ozzie. "
-     "You can also bring this tour back any time. About shows the version and who drew me!",
+     "Help lists every shortcut, and About shows the version and who drew me!",
      lambda a: a.home.more_row),
     ("Ready when you are!",
      "That's the start screen! Click New project and I'll show you the editor too.\n\nIf you'd "
@@ -60,57 +61,73 @@ HOME_STEPS = [
 
 EDITOR_STEPS = [
     ("This is the editor!",
-     "Here's where your sheet comes together. It only takes three steps: pick the paper, "
-     "pick the pin size and add your pictures. Let me show you where everything is.",
+     "Here's where your pins come together. It's easy: pick the paper and the pin, add your "
+     "pictures, add more pages if you like, then print. Let me show you where everything "
+     "is!",
      None),
+    ("Name your project",
+     "This is your project's name. Click it (or the little pencil) to give it a better one. "
+     "Underneath, I tell you whether everything is saved. If it turns orange, click it and "
+     "I'll save for you ({mod}+S does the same).",
+     lambda a: a.name_box),
+    ("Menu, Save, Options and Help",
+     "Menu takes you back to all your projects ({mod}+H), and I ask first if something isn't "
+     "saved. Save writes your project file for sure. Options changes the look, and Help "
+     "shows every shortcut on one page (try F1!).",
+     lambda a: a.nav_row),
     ("1 · Pick your paper",
      "Choose the sheet you'll print on. A4 is the usual one, and a custom size lets you "
      "type your own width and height in millimetres. The sheet on the right changes "
-     "straight away.",
+     "straight away. Every page of a project shares page 1's paper.",
      lambda a: a.card_paper),
     ("2 · Pick your pin",
      "Choose a shape, like round, heart or hexagon, then the size of your finished badge. "
      "The sizes come from real pin machines. I print a slightly bigger paper shape so it "
-     "can wrap around the back, and pack as many as possible on the sheet. How many fit "
-     "updates by itself. The little i button has my size guide.",
+     "can wrap around the back, and pack in as many as possible. The little i button has "
+     "my size guide.",
      lambda a: a.card_pin),
     ("3 · Add your pictures",
-     "Click a pin on the sheet to add a picture. Pick several files at once to fill lots "
-     "of pins in one go{drop}. Clear all empties the whole sheet, Select pins lets you copy, paste or delete several, and Undo can bring it "
-     "back.",
+     "Click a circle on the sheet to add a picture. Pick several files at once to fill lots "
+     "of circles in one go{drop}. Select pins lets you tick several pins to copy, paste or "
+     "delete them together, and Clear all empties the page.",
      lambda a: a.card_images),
     ("Your sheet",
-     "This is your sheet, just as it will print. After you choose a picture, a little crop "
-     "window opens: drag to position it, scroll to zoom and rotate it until it's perfect.\n\n"
-     "Drag a finished pin onto an empty spot to move it, or onto another pin to swap them. "
-     "Press Delete while pointing at a pin to clear it.",
+     "This is your page, just as it will print. After you choose a picture, a crop window "
+     "opens: drag to position it, scroll to zoom, and try the Filter and Ring tabs for "
+     "extra sparkle.\n\nClick a finished pin to Edit, Preview, Duplicate or Remove it. "
+     "Drag it onto an empty spot to move it, or onto another pin to swap them. {mod}+C, "
+     "{mod}+V and {mod}+D copy, paste and duplicate.",
      lambda a: a.cv),
+    ("Oops? No problem!",
+     "Undo and Redo sit right above the sheet, next to the page's name ({mod}+Z and "
+     "{mod}+Y). They can take back or bring back almost anything, so be brave!",
+     lambda a: a.sheet_bar),
     ("Keep an eye on progress",
-     "This line shows your paper size, how many pins fit on one sheet and how many spots "
+     "This line shows your paper size, how many pins fit on one page and how many spots "
      "you've filled so far. The thin bar fills up as you go, and I'll warn you if a picture "
      "is too small and might print blurry.",
      lambda a: a.stat_row),
-    ("Zoom in for a closer look",
-     "Busy sheet? Hold {mod} and scroll to zoom in on the spot under your mouse, or use the "
-     "slider and the + and − buttons. Zoomed in, scroll to slide around, or hold {mod} (or "
-     "Space) and drag. Fit puts the whole sheet back in view.",
+    ("More pages? Easy!",
+     "A project can have as many pages as you like. New page adds one, and click a card to "
+     "open it. Hold a card and drag it to put the page in a new place. The three dots open "
+     "Rename, Duplicate and Remove. Every page keeps its own pins, and its own pin shape "
+     "and size too!",
+     lambda a: a.strip),
+    ("Zoom and the safe area",
+     "Hold {mod} and scroll to zoom in, or use the slider. Hold Space and drag to slide "
+     "around, and Fit shows the whole page again.\n\nSafe area draws a dashed ring inside "
+     "each pin. Anything outside it wraps around the back of the badge, so keep the "
+     "important bits inside!",
      lambda a: a.zoom_row),
-    ("Oops? No problem!",
-     "Undo and Redo ({mod}+Z and {mod}+Y) take back or bring back almost anything. I keep a "
-     "safety copy while you work, but Save ({mod}+S) writes your project file for sure.",
-     lambda a: [a.btn_undo, a.btn_redo, a.nav_row]),
     ("Ready to print?",
-     "Preview pins shows your pins as a picture for customers, Export PDF makes a file you can print anywhere, and Print sends the sheet straight to "
-     "your printer.\n\nTip: print at 100% (\"Actual size\"), never \"Fit to page\", so the "
-     "pins come out exactly the size you chose.",
+     "Preview pins shows your pins as a picture for customers. Export PDF ({mod}+E) makes "
+     "a file you can print anywhere, with every page that has pins in it, and Print "
+     "({mod}+P) sends them straight to your printer.\n\nTip: print at 100% (\"Actual "
+     "size\"), never \"Fit to page\", so the pins come out exactly the size you chose.",
      lambda a: a.export_row),
-    ("Back to the menu",
-     "Menu takes you to all your projects ({mod}+H). I'll ask first if there's "
-     "something you haven't saved yet.",
-     lambda a: a.btn_back),
     ("You did it!",
      "That's everything! You can watch this tutorial again any time from Options, under "
-     "Tutorial.\n\nNow go make something adorable!",
+     "Tutorial, and Help is always one key (F1) away.\n\nNow go make something adorable!",
      None),
 ]
 

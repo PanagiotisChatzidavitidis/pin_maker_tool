@@ -722,7 +722,7 @@ class BadgeApp(RootBase):
 
         head = ttk.Frame(left)
         head.pack(fill="x", pady=(0, 10))
-        column = tk.Frame(head, bg=T.BG)
+        column = self.name_box = tk.Frame(head, bg=T.BG)
         column.pack(side="left")
         namebox = tk.Frame(column, bg=T.BG, cursor="hand2")
         namebox.pack(anchor="w")
@@ -2300,7 +2300,7 @@ class BadgeApp(RootBase):
         right (where the eye already is when working on the sheet).
         """
         fam = self.base_font[0]
-        bar = tk.Frame(parent, bg=T.BG)
+        bar = self.sheet_bar = tk.Frame(parent, bg=T.BG)
         bar.pack(fill="x", pady=(10, 0))
         # undo and redo: thin bare arrows at the left edge of the sheet, where work starts
         self.btn_undo = GlyphButton(bar, "undo", self.undo, f"Undo  ({MOD_LABEL}+Z)",
