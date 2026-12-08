@@ -2,6 +2,7 @@
 rectangle helper.
 """
 
+import math
 import tkinter as tk
 from tkinter import font as tkfont
 from tkinter import ttk
@@ -543,6 +544,61 @@ class IconButton(tk.Canvas):
         fg = T._mix(T.TEXT, bg, 0.5) if self._disabled else T.TEXT
         self._img = smooth.arrow_icon(self.kind, fg, bg, T.BORDER, self.SIZE)
         self.create_image(0, 0, anchor="nw", image=self._img)
+
+
+class PillButton(tk.Canvas):
+    """A rounded button with a drawn curved arrow and a word: "Undo" or "Redo". It behaves like
+    IconButton (state(["disabled"]), instate(), invoke()) but is bigger and easier to spot.
+    """
+    W, H = 98, 38
+
+    def __init__(self, parent, kind, command, tip="", on_tip=None, bg=None):
+        super().__init__(parent, width=self.W, height=self.H, bg=bg or T.BG,
+                         highlightthickness=0, cursor="hand2")
+        self.kind, self.command, self.tip, self.on_tip = kind, command, tip, on_tip
+        self._disabled, self._hover, self._down = False, False, False
+        self.bind("<Enter>", lambda e: self._set(hover=True))
+        self.bind("<Leave>", lambda e: self._set(hover=False, down=False))
+        self.bind("<ButtonPress-1>", lambda e: self._set(down=True))
+        self.bind("<ButtonRelease-1>", self._release)
+        self._draw()
+
+    state = IconButton.state
+    instate = IconButton.instate
+    invoke = IconButton.invoke
+    _set = IconButton._set
+    _release = IconButton._release
+
+    def _arrow(self, cx, cy, colour):
+        """The curved arrow: most of a circle with a head on one end (mirrored for redo)."""
+        sign = 1 if self.kind == "undo" else -1
+        r, pts = 6.5, []
+        for k in range(0, 15):                          # from the lower right, over the top
+            t = math.radians(-35 + k * 16.5)
+            pts += [cx + sign * r * math.cos(t), cy - r * math.sin(t)]
+        self.create_line(*pts, fill=colour, width=2, capstyle="round", joinstyle="round",
+                         smooth=True)
+        ex, ey = pts[-2], pts[-1]                       # the head, at the far end
+        hx = ex - sign * 1
+        self.create_polygon(ex - sign * 4.5, ey - 3.5, ex + sign * 4.5, ey - 2.5, ex, ey + 4.5,
+                            fill=colour, outline=colour, width=1, joinstyle="round")
+
+    def _draw(self):
+        self.delete("all")
+        on = not self._disabled
+        fill = T.SAND_PRESS if (self._down and on) else (
+            T.SAND_HOVER if (self._hover and on) else T.CARD)
+        edge = T.TEAL if (self._hover and on) else T.BORDER
+        round_rect(self, 1, 1, self.W - 1, self.H - 1, self.H // 2, fill=fill, outline=edge)
+        ink = T.TEXT if on else T._mix(T.TEXT, fill, 0.55)
+        self._arrow(26, self.H / 2 + 1, ink)
+        self.create_text(44, self.H / 2, text=self.kind.capitalize(), anchor="w", fill=ink,
+                         font=(self._font(), 11, "bold"))
+
+    @staticmethod
+    def _font():
+        from tkinter import font as tkfont
+        return tkfont.nametofont("TkDefaultFont").actual("family")
 
 
 class MascotTile(tk.Canvas):
