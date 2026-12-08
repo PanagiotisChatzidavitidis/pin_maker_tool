@@ -276,6 +276,30 @@ def nav_icon(kind, colour, bg, size=20):
     return _make(key, size, size, bg, paint)
 
 
+def glyph_icon(kind, colour, bg, hover=None, size=34):
+    """A thin line "undo" or "redo" arrow (a corner turning back on itself) on ``bg``; with
+    ``hover`` a soft round highlight of that colour sits behind it.
+    """
+    key = ("glyph", kind, colour, bg, hover, size)
+
+    def paint(d, k):
+        if hover:
+            _oval(d, k, size / 2, size / 2, size / 2 - 1, hover)
+        u = size * 0.6 / 24                               # the glyph is drawn on a 24 grid
+        ox, oy = size * 0.2, size * 0.2
+        flip = kind == "redo"
+
+        def pt(x, y):
+            x = 24 - x if flip else x
+            return ox + x * u * 1.0, oy + y * u * 1.0
+        arc = [(16 + 4 * math.cos(math.radians(t)), 13 - 4 * math.sin(math.radians(t)))
+               for t in range(0, 91, 10)]
+        path = [pt(20, 20), pt(20, 13)] + [pt(x, y) for x, y in arc] + [pt(4, 9)]
+        _line(d, k, path, colour, 1.7)
+        _line(d, k, [pt(9, 14), pt(4, 9), pt(9, 4)], colour, 1.7)
+    return _make(key, size, size, bg, paint)
+
+
 def hero_logo(size, plate, bg):
     """The mascot on a soft round plate (colour ``plate``, on ``bg``): the sidebar's header.
     Without the mascot pictures it is just the plate.

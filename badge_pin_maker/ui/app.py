@@ -67,7 +67,7 @@ from .help_screen import HelpScreen
 from .toast import Toasts
 from .tour import EDITOR_STEPS, HOME_STEPS, Tour
 from .size_guide import SizeGuide
-from .widgets import (Dropdown, InfoButton, FlatSlider, IconButton, PillButton, RoundCard, StatTile, Toggle,
+from .widgets import (Dropdown, InfoButton, FlatSlider, IconButton, GlyphButton, RoundCard, StatTile, Toggle,
                       make_card, round_rect)
 
 
@@ -2302,21 +2302,18 @@ class BadgeApp(RootBase):
         fam = self.base_font[0]
         bar = tk.Frame(parent, bg=T.BG)
         bar.pack(fill="x", pady=(10, 0))
+        # undo and redo: thin bare arrows at the left edge of the sheet, where work starts
+        self.btn_undo = GlyphButton(bar, "undo", self.undo, f"Undo  ({MOD_LABEL}+Z)",
+                                    on_tip=self._tip)
+        self.btn_undo.pack(side="left")
+        self.btn_redo = GlyphButton(bar, "redo", self.redo, f"Redo  ({MOD_LABEL}+Y)",
+                                    on_tip=self._tip)
+        self.btn_redo.pack(side="left", padx=(2, 0))
+        tk.Frame(bar, bg=T.BORDER, width=1, height=20).pack(side="left", padx=14)
         self.page_lbl = tk.Label(bar, bg=T.BG, fg=T.TEXT, font=(fam, 11, "bold"))
         self.page_lbl.pack(side="left")
         self.page_sub = tk.Label(bar, bg=T.BG, fg=T.MUTED, font=(fam, 10))
         self.page_sub.pack(side="left", padx=(10, 0))
-        # Undo and Redo sit in the middle above the sheet, as labelled pills
-        mid = tk.Frame(bar, bg=T.BG)
-        mid.place(relx=0.5, rely=0.5, anchor="center")
-        self.btn_undo = PillButton(mid, "undo", self.undo, f"Undo  ({MOD_LABEL}+Z)",
-                                   on_tip=self._tip)
-        self.btn_undo.pack(side="left")
-        self.btn_redo = PillButton(mid, "redo", self.redo, f"Redo  ({MOD_LABEL}+Y)",
-                                   on_tip=self._tip)
-        self.btn_redo.pack(side="left", padx=(8, 0))
-        bar.configure(height=PillButton.H + 2)
-        bar.pack_propagate(False)
 
     def _sync_page_label(self, p=None, n=None, filled=None):
         """Write the open page's name and pin above the sheet."""
