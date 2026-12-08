@@ -480,11 +480,11 @@ class IconButton(tk.Canvas):
     """
     SIZE = 34
 
-    def __init__(self, parent, kind, command, tip="", on_tip=None):
+    def __init__(self, parent, kind, command, tip="", on_tip=None, bg=None):
         """``kind`` is "undo" or "redo"; ``on_tip(text or None)`` is told when to show / hide
-        the hint ``tip``.
+        the hint ``tip``; ``bg`` is the colour it sits on.
         """
-        super().__init__(parent, width=self.SIZE, height=self.SIZE, bg=T.BG,
+        super().__init__(parent, width=self.SIZE, height=self.SIZE, bg=bg or T.BG,
                          highlightthickness=0, cursor="hand2")
         self.kind, self.command, self.tip, self.on_tip = kind, command, tip, on_tip
         self._disabled, self._hover, self._down = False, False, False

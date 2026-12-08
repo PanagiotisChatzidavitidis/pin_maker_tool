@@ -14,10 +14,10 @@ from .widgets import round_rect
 
 class PageChip(tk.Canvas):
     """One page's card. It is drawn again by PageStrip whenever anything about the page changes."""
-    W, H = 214, 60
+    W, H = 196, 54
 
     def __init__(self, parent, app, i, fam, ghost=False):
-        super().__init__(parent, width=self.W, height=self.H, bg=T.BG, highlightthickness=0,
+        super().__init__(parent, width=self.W, height=self.H, bg=T.CARD, highlightthickness=0,
                          cursor="hand2")
         self.app, self.i, self.fam = app, i, fam
         self._hover = False
@@ -71,18 +71,19 @@ class PageChip(tk.Canvas):
         pg = app.pages[i]
         L, p, filled = app.page_summary(i)
         edge = T.TEAL if on else (T.MUTED if self._hover else T.BORDER)
-        round_rect(self, 1, 1, self.W - 1, self.H - 1, 12,
-                   fill=T.CARD if on or self._hover else T.BG, outline=edge, width=2 if on else 1)
+        fill = T.SAND if on else (T.BG if self._hover else T.CARD)
+        round_rect(self, 1, 1, self.W - 1, self.H - 1, 12, fill=fill, outline=edge,
+                   width=2 if on else 1)
         if self.faded:                                 # the card is up in the air: an empty slot
             self.delete("all")
-            round_rect(self, 1, 1, self.W - 1, self.H - 1, 12, fill=T.BG, outline=T.BORDER,
+            round_rect(self, 1, 1, self.W - 1, self.H - 1, 12, fill=T.CARD, outline=T.BORDER,
                        dash=(4, 3))
             return
         # the miniature: the paper with a dot for every pin place
-        bw, bh = 38, 44
+        bw, bh = 34, 40
         pw, ph = L["page_w"], L["page_h"]
         k = min(bw / pw, bh / ph)
-        x0, y0 = 12 + (bw - pw * k) / 2, (self.H - ph * k) / 2
+        x0, y0 = 10 + (bw - pw * k) / 2, (self.H - ph * k) / 2
         self.create_rectangle(x0, y0, x0 + pw * k, y0 + ph * k, fill=T.PAPER, outline=T.PAPER_EDGE)
         pts = L["points"]
         r = max(0.9, min(p["w"], p["h"]) * k / 2 * 0.8)
@@ -94,14 +95,14 @@ class PageChip(tk.Canvas):
                 self.create_oval(x - r, y - r, x + r, y + r, fill=T.EMPTY_FILL,
                                  outline=T.EMPTY_LINE)
         # the words
-        tx = 12 + bw + 12
+        tx = 10 + bw + 10
         name = pg["name"] if len(pg["name"]) <= 14 else pg["name"][:13] + "…"
-        self.create_text(tx, 21, text=name, anchor="w", fill=T.TEXT, font=(self.fam, 10, "bold"))
-        self.create_text(tx, 39, text=app.page_detail(i, p, len(pts), len(filled)), anchor="w",
+        self.create_text(tx, 19, text=name, anchor="w", fill=T.TEXT, font=(self.fam, 10, "bold"))
+        self.create_text(tx, 36, text=app.page_detail(i, p, len(pts), len(filled)), anchor="w",
                          fill=T.MUTED, font=(self.fam, 8))
         self._more = None
         if on:
-            bx, by = self.W - 20, 20
+            bx, by = self.W - 20, 18
             self._more = (bx - 12, by - 12, bx + 12, by + 12)
             if self._hover:
                 self.create_oval(*self._more, fill=T.SAND, outline="")
@@ -114,19 +115,18 @@ class PageStrip(tk.Frame):
     """The row of page cards (it scrolls sideways when there are many) and the Add button."""
 
     def __init__(self, parent, app):
-        super().__init__(parent, bg=T.BG)
+        super().__init__(parent, bg=T.CARD)
         self.app = app
         fam = app.base_font[0]
         self.fam = fam
-        self.left = _Arrow(self, -1, self._slide)
-        self.right = _Arrow(self, 1, self._slide)
-        self.right.pack(side="right", padx=(6, 0))
-        self.left.pack(side="left", padx=(0, 6))
-        self.cv = tk.Canvas(self, height=PageChip.H, bg=T.BG, highlightthickness=0,
+        self.cv = tk.Canvas(self, height=PageChip.H, bg=T.CARD, highlightthickness=0,
                             xscrollincrement=1)
         self.cv.pack(side="left", fill="x", expand=True)
+        # the arrows float over the two ends of the strip, so they take no room of their own
+        self.left = _Arrow(self, -1, self._slide)
+        self.right = _Arrow(self, 1, self._slide)
         self.cv.bind("<Configure>", lambda e: self.sync_arrows())
-        self.row = tk.Frame(self.cv, bg=T.BG)
+        self.row = tk.Frame(self.cv, bg=T.CARD)
         self._win = self.cv.create_window(0, 0, window=self.row, anchor="nw")
         self.row.bind("<Configure>", self._row_resized)
         self.chips = []
@@ -290,7 +290,7 @@ class _Arrow(tk.Canvas):
     W = 30
 
     def __init__(self, parent, step, command):
-        super().__init__(parent, width=self.W, height=PageChip.H, bg=T.BG, highlightthickness=0,
+        super().__init__(parent, width=self.W, height=PageChip.H, bg=T.CARD, highlightthickness=0,
                          cursor="hand2")
         self.step, self.command, self._shown = step, command, False
         self._hover = False
@@ -305,36 +305,37 @@ class _Arrow(tk.Canvas):
 
     def _draw(self):
         self.delete("all")
-        if not self._shown:
-            self.config(cursor="")
-            return
-        self.config(cursor="hand2")
         round_rect(self, 2, 8, self.W - 2, PageChip.H - 8, 10,
-                   fill=T.SAND if self._hover else T.CARD, outline=T.BORDER)
+                   fill=T.SAND if self._hover else T.BG, outline=T.BORDER)
         x, y, k = self.W / 2, PageChip.H / 2, 5
         d = -1 if self.step < 0 else 1
         self.create_line(x - d * k * 0.6, y - k, x + d * k * 0.6, y, x - d * k * 0.6, y + k,
                          fill=T.TEXT, width=2, capstyle="round", joinstyle="round")
 
     def show(self):
-        """Light up: there is more to see on this side."""
+        """Float over the strip's end: there is more to see on this side."""
         if not self._shown:
             self._shown = True
+            cv = self.master.cv
+            if self.step < 0:
+                self.place(in_=cv, x=0, rely=0.5, anchor="w")
+            else:
+                self.place(in_=cv, relx=1.0, x=0, rely=0.5, anchor="e")
+            tk.Misc.lift(self)
             self._draw()
 
     def hide(self):
-        """Fade out (it keeps its place, so the strip never jumps)."""
         if self._shown:
             self._shown = False
-            self._draw()
+            self.place_forget()
 
 
 class AddChip(tk.Canvas):
     """The dashed "New page" card that follows the last page."""
-    W, H = 150, PageChip.H
+    W, H = 132, PageChip.H
 
     def __init__(self, parent, app, fam):
-        super().__init__(parent, width=self.W, height=self.H, bg=T.BG, highlightthickness=0,
+        super().__init__(parent, width=self.W, height=self.H, bg=T.CARD, highlightthickness=0,
                          cursor="hand2")
         self.app, self.fam, self._hover = app, fam, False
         self.bind("<Button-1>", lambda e: self.app.add_page())
@@ -349,10 +350,10 @@ class AddChip(tk.Canvas):
     def draw(self):
         self.delete("all")
         round_rect(self, 1, 1, self.W - 1, self.H - 1, 12,
-                   fill=T.SAND if self._hover else T.BG, outline=T.TEAL, width=2, dash=(5, 4))
-        cx, cy = 32, self.H / 2
-        self.create_oval(cx - 13, cy - 13, cx + 13, cy + 13, fill=T.TEAL, outline="")
+                   fill=T.SAND if self._hover else T.CARD, outline=T.TEAL, width=2, dash=(5, 4))
+        cx, cy = 30, self.H / 2
+        self.create_oval(cx - 12, cy - 12, cx + 12, cy + 12, fill=T.TEAL, outline="")
         self.create_line(cx - 6, cy, cx + 6, cy, fill=T.ON_PRIMARY, width=2, capstyle="round")
         self.create_line(cx, cy - 6, cx, cy + 6, fill=T.ON_PRIMARY, width=2, capstyle="round")
-        self.create_text(56, cy, text="New page", anchor="w", fill=T.TEAL,
+        self.create_text(52, cy, text="New page", anchor="w", fill=T.TEAL,
                          font=(self.fam, 11, "bold"))

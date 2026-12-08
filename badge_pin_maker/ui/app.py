@@ -67,7 +67,8 @@ from .help_screen import HelpScreen
 from .toast import Toasts
 from .tour import EDITOR_STEPS, HOME_STEPS, Tour
 from .size_guide import SizeGuide
-from .widgets import Dropdown, InfoButton, FlatSlider, IconButton, StatTile, Toggle, make_card, round_rect
+from .widgets import (Dropdown, InfoButton, FlatSlider, IconButton, RoundCard, StatTile, Toggle,
+                      make_card, round_rect)
 
 
 AUTOSAVE_MS = 10000     # unsaved work is copied to the recovery file this often
@@ -721,12 +722,6 @@ class BadgeApp(RootBase):
 
         head = ttk.Frame(left)
         head.pack(fill="x", pady=(0, 10))
-        self.btn_redo = IconButton(head, "redo", self.redo, f"Redo  ({MOD_LABEL}+Y)",
-                                   on_tip=self._tip)
-        self.btn_redo.pack(side="right")
-        self.btn_undo = IconButton(head, "undo", self.undo, f"Undo  ({MOD_LABEL}+Z)",
-                                   on_tip=self._tip)
-        self.btn_undo.pack(side="right", padx=(0, 4))
         column = tk.Frame(head, bg=T.BG)
         column.pack(side="left")
         namebox = tk.Frame(column, bg=T.BG, cursor="hand2")
@@ -841,15 +836,19 @@ class BadgeApp(RootBase):
         for c, tile in enumerate((self.t_sheet, self.t_pins, self.t_filled)):
             tile.grid(row=0, column=c, sticky="nsew", padx=(0 if c == 0 else 8, 0))
 
+        self._build_sheet_bar(right)
         self._build_select_bar(right)
         # one dock under the sheet: the pages on the left, the view controls on the right
-        dock = tk.Frame(right, bg=T.BG)
-        dock.pack(side="bottom", fill="x", pady=(10, 0))
+        dockcard = RoundCard(right)
+        dockcard.PADX, dockcard.PADY = 10, 8
+        dockcard.pack(side="bottom", fill="x", pady=(10, 0))
+        dock = dockcard.inner
         self._build_zoom_bar(dock)
         self.strip = PageStrip(dock, self)
         self.strip.pack(side="left", fill="x", expand=True)
         self.cv = tk.Canvas(right, bg=T.BLUSH, highlightthickness=0)
         self.cv.pack(fill="both", expand=True, pady=(10, 0))
+        self._sync_page_label()
         self.cv.bind("<Configure>", lambda e: self.schedule_redraw())
         self.cv.bind("<ButtonPress-1>", self.on_press)
         self.cv.bind("<B1-Motion>", self.on_drag)
@@ -2082,9 +2081,9 @@ class BadgeApp(RootBase):
             self._pin_item(cv, x, y, w, outline=T.PIN_EDGE)
             if guides and face:
                 gp = canvas_points(p["shape"], p["fw"], p["fh"], x, y, s)
-                # a white line under a dark dash, so the ring shows on light and dark pictures
-                cv.create_polygon(gp, outline="white", width=3, fill="")
-                cv.create_polygon(gp, outline=T.GUIDE_INK, width=2, dash=(7, 5), fill="")
+                # a dark line with white dashes over it: it shows on light and dark pictures alike
+                cv.create_polygon(gp, outline="#1d1d22", width=4, fill="")
+                cv.create_polygon(gp, outline="white", width=2, dash=(8, 6), fill="")
             for (x1, y1, x2, y2) in ((x, y - hh / 2 - off, x, y - hh / 2 - off - tick),
                                       (x, y + hh / 2 + off, x, y + hh / 2 + off + tick),
                                       (x - w / 2 - off, y, x - w / 2 - off - tick, y),
@@ -2296,35 +2295,65 @@ class BadgeApp(RootBase):
                                 height=32, width=88, pill=True)
         self.btn_copy_sel.pack(side="right", padx=(0, 2))
 
+    def _build_sheet_bar(self, parent):
+        """A slim row above the sheet: which page is open on the left, undo and redo on the
+        right (where the eye already is when working on the sheet).
+        """
+        fam = self.base_font[0]
+        bar = tk.Frame(parent, bg=T.BG)
+        bar.pack(fill="x", pady=(10, 0))
+        self.page_lbl = tk.Label(bar, bg=T.BG, fg=T.TEXT, font=(fam, 11, "bold"))
+        self.page_lbl.pack(side="left")
+        self.page_sub = tk.Label(bar, bg=T.BG, fg=T.MUTED, font=(fam, 10))
+        self.page_sub.pack(side="left", padx=(10, 0))
+        self.btn_redo = IconButton(bar, "redo", self.redo, f"Redo  ({MOD_LABEL}+Y)",
+                                   on_tip=self._tip)
+        self.btn_redo.pack(side="right")
+        self.btn_undo = IconButton(bar, "undo", self.undo, f"Undo  ({MOD_LABEL}+Z)",
+                                   on_tip=self._tip)
+        self.btn_undo.pack(side="right", padx=(0, 6))
+
+    def _sync_page_label(self, p=None, n=None, filled=None):
+        """Write the open page's name and pin above the sheet."""
+        lbl = getattr(self, "page_lbl", None)
+        if lbl is None or not self.pages:
+            return
+        p = p or self._params()
+        n = len(self._layout_for(p)["points"]) if n is None else n
+        filled = len([k for k in self.slots if k < n]) if filled is None else filled
+        lbl.config(text=self.pages[self.page_i]["name"])
+        self.page_sub.config(text=self.page_detail(self.page_i, p, n, filled))
+
     def _build_zoom_bar(self, parent):
         """The strip under the sheet: a hint on the left; on the right  -  [slider] +  100%  Fit.
         The slider works on a log scale, so every step feels the same size.
         """
-        bar = self.zoom_row = tk.Frame(parent, bg=T.BG)
-        bar.pack(side="right", padx=(16, 0))
+        bar = self.zoom_row = tk.Frame(parent, bg=T.CARD)
+        bar.pack(side="right")
+        tk.Frame(parent, bg=T.BORDER, width=1, height=34).pack(side="right", padx=(10, 14))
         fam = self.base_font[0]
-        Toggle(bar, self.v_guides, bg=T.BG).pack(side="left")
-        tk.Label(bar, text="Safe area", bg=T.BG, fg=T.TEXT, font=(fam, 10)).pack(
+        Toggle(bar, self.v_guides, bg=T.CARD).pack(side="left")
+        tk.Label(bar, text="Safe area", bg=T.CARD, fg=T.TEXT, font=(fam, 10)).pack(
             side="left", padx=(6, 22))
 
         def step_btn(text, cmd):
-            lbl = tk.Label(bar, text=text, bg=T.BG, fg=T.TEAL, cursor="hand2", width=2,
+            lbl = tk.Label(bar, text=text, bg=T.CARD, fg=T.TEAL, cursor="hand2", width=2,
                            font=(fam, 14, "bold"))
             lbl.bind("<Button-1>", lambda e: cmd())
             lbl.bind("<Enter>", lambda e: lbl.config(fg=T.PETROL))
             lbl.bind("<Leave>", lambda e: lbl.config(fg=T.TEAL))
             return lbl
 
-        ttk.Button(bar, text="Fit", style="Ghost.TButton", width=5,
-                   command=self.reset_view).pack(side="right")
-        self.zoom_lbl = tk.Label(bar, text="100%", bg=T.BG, fg=T.TEXT, width=6, anchor="e",
+        Btn(bar, "Fit", self.reset_view, kind="soft", bg=T.CARD, height=32, width=52,
+            pill=True).pack(side="right")
+        self.zoom_lbl = tk.Label(bar, text="100%", bg=T.CARD, fg=T.TEXT, width=6, anchor="e",
                                  font=(fam, 10, "bold"))
         self.zoom_lbl.pack(side="right", padx=(0, 8))
         step_btn("+", lambda: self.zoom_by(1.25)).pack(side="right")
         self.zoom_var = tk.DoubleVar(value=0.0)
         self._zoom_sync = False
         self.zoom_slider = FlatSlider(bar, self.zoom_var, 0.0, 1.0, snaps=(0.0,), snap_tol=0.05,
-                                      bg=T.BG)
+                                      bg=T.CARD)
         self.zoom_slider.config(width=200)
         self.zoom_slider.pack(side="right")
         step_btn("\u2212", lambda: self.zoom_by(0.8)).pack(side="right")
@@ -2370,11 +2399,12 @@ class BadgeApp(RootBase):
             self._hud_job = self.after(30, self._hud_tick)
 
     def _draw_page_label(self, p, n, filled):
-        """Two small pills on the sheet view: which page this is (top left), and, while the
-        page is empty, how to start (bottom middle).
+        """Refresh the page label above the sheet and, while the page is empty, show a pill on
+        the sheet saying how to start.
         """
         cv = self.cv
         cv.delete("pagelbl")
+        self._sync_page_label(p, n, filled)
         if n == 0:
             return
         cw, ch = max(cv.winfo_width(), 50), max(cv.winfo_height(), 50)
@@ -2388,9 +2418,6 @@ class BadgeApp(RootBase):
                              fill=T.CARD, outline=T.BORDER)
             cv.tag_lower(box, t)
 
-        pg = self.pages[self.page_i]
-        pill(26, 24, f"{pg['name']}  ·  {self.page_detail(self.page_i, p, n, filled)}", "w",
-             "bold")
         if filled == 0 and not self.select_mode:
             hint = "Click a circle to add a picture"
             if DND_FILES:
