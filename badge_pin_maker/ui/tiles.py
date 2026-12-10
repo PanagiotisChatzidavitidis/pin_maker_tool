@@ -184,9 +184,10 @@ class Gallery(tk.Frame):
             self._caps[ident].config(fg=T.TEAL if ident in self._stars else T.TEXT)
             self._render(ident)
 
-    def select(self, ident, reveal=True):
+    def select(self, ident, reveal=False):
         """Mark ``ident`` as the current choice (None = none). A choice that the category pill
-        is hiding switches the list back to All; the list scrolls to it.
+        is hiding switches the list back to All. The list stays where it is (choosing a
+        recommended look just ticks the same one in the list); ``reveal`` scrolls to it.
         """
         changed = ident != self._current
         self._current = ident
