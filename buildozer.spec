@@ -14,7 +14,9 @@ source.exclude_patterns = badge_maker.py, README.md
 
 # reportlab is left out on purpose: on the phone the PDF is drawn with Pillow (see
 # badge_pin_maker/project.py), which builds reliably under python-for-android.
-requirements = python3,kivy==2.3.0,pillow,androidstorage4kivy,pyjnius,android
+# Python 3.11 and an older, proven python-for-android release: the newest ones default to
+# Python 3.13 and fail to find Pillow/Kivy builds for Android.
+requirements = python3==3.11.5,hostpython3==3.11.5,kivy==2.3.0,pillow,pyjnius,android,androidstorage4kivy
 
 icon.filename = %(source.dir)s/assets/icon.png
 presplash.filename = %(source.dir)s/assets/icon.png
@@ -29,6 +31,9 @@ android.minapi = 24
 android.archs = arm64-v8a, armeabi-v7a
 android.accept_sdk_license = True
 android.enable_androidx = True
+android.ndk = 25b
+android.ndk_api = 24
+p4a.branch = v2024.01.21
 
 [buildozer]
 log_level = 2
