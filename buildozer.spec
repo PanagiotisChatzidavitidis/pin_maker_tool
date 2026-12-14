@@ -1,0 +1,35 @@
+[app]
+title = Ozzie's Pin Studio
+package.name = ozziespinstudio
+package.domain = org.ozzie
+version = 1.0.0
+
+# main.py at the top of the project starts the phone app (mobile/app.py).
+source.dir = .
+source.include_exts = py,png,kv,json
+source.include_patterns = assets/Ozzie.png,assets/icon.png
+# The desktop window code and build scripts are not needed on the phone.
+source.exclude_dirs = badge_pin_maker/ui, scripts, .github, installer, tests, bin, .buildozer
+source.exclude_patterns = badge_maker.py, README.md
+
+# reportlab is left out on purpose: on the phone the PDF is drawn with Pillow (see
+# badge_pin_maker/project.py), which builds reliably under python-for-android.
+requirements = python3,kivy==2.3.0,pillow,androidstorage4kivy,pyjnius,android
+
+icon.filename = %(source.dir)s/assets/icon.png
+presplash.filename = %(source.dir)s/assets/icon.png
+orientation = portrait
+fullscreen = 0
+
+# Pictures are picked with the system picker and the PDF is shared with the system share
+# sheet, so no storage permission is needed on current Android versions.
+android.permissions = READ_EXTERNAL_STORAGE
+android.api = 34
+android.minapi = 24
+android.archs = arm64-v8a, armeabi-v7a
+android.accept_sdk_license = True
+android.enable_androidx = True
+
+[buildozer]
+log_level = 2
+warn_on_root = 1

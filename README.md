@@ -179,3 +179,23 @@ Ozzie, the hamster mascot, is drawn by **Netherduck**.
 
 The version lives in `badge_pin_maker/version.py` (change `__version__` there). `scripts/build_exe.py`
 stamps the build date into the app when you build it.
+
+## Phone app (Android) and Windows installer
+
+**Phone app.** `mobile/` is a touch-first version of the studio built with Kivy. It shares the
+same core as the desktop app (layout, shapes, filters, rings, themes and the `.pinproj` file
+format), so a project made on one opens on the other. It has projects and pages, paper and pin
+choices, picking pictures from the gallery, pinch and drag cropping with filters and rings,
+a sheet preview, PDF export with the phone's share sheet, the cosy themes and Ozzie's tour.
+
+- Try it on a computer: `pip install kivy pillow` then `python main.py`
+- Build the APK: push to GitHub and open **Actions → Android APK**. The `.apk` is in the run's
+  Artifacts (and on the Release when you push a tag like `v1.0.0`). To build locally on Linux:
+  `pip install buildozer` then `buildozer android debug`.
+- On the phone the PDF is drawn with Pillow (reportlab isn't needed there).
+
+**Windows installer.** **Actions → Windows app** builds `Ozzie's Pin Studio.exe` and a proper
+`OzziesPinStudio-Setup-<version>.exe` installer (PyInstaller + Inno Setup). No Python is needed
+on the PC that installs it. Mac and Linux builds can use the same `scripts/build_exe.py`.
+
+`python scripts/check_core_headless.py` checks that the shared core never needs tkinter.

@@ -43,3 +43,10 @@ pin_sheet.pdf
 
 # written by scripts/build_exe.py
 badge_pin_maker/_build.py
+
+# the phone app build settings are a .spec file we do want to keep
+!buildozer.spec
+
+# Android build output
+.buildozer/
+bin/
