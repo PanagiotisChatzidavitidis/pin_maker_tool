@@ -47,7 +47,18 @@ jobs:
           python -m pip install buildozer "cython<3.1" virtualenv
 
       - name: Build the debug APK
-        run: buildozer -v android debug
+        # Buildozer always grabs the newest Android build-tools, which is currently a
+        # release candidate that sdkmanager can't install. The first try downloads the SDK
+        # and stops there; we then point a stable build-tools folder at the name Buildozer
+        # expects and run it again.
+        run: |
+          buildozer -v android debug || {
+            sdk="$HOME/.buildozer/android/platform/android-sdk"
+            stable=$(ls "$ANDROID_HOME/build-tools" | grep -v rc | sort -V | tail -n1)
+            mkdir -p "$sdk/build-tools"
+            ln -sfn "$ANDROID_HOME/build-tools/$stable" "$sdk/build-tools/38.0.0"
+            buildozer -v android debug
+          }
 
       - name: Find the APK
         id: apk
