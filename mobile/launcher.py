@@ -49,6 +49,8 @@ def _screen_height():
 
 
 def main(argv=None):
+    # Kivy would try to read our options (--device ...) as its own and refuse them.
+    os.environ["KIVY_NO_ARGS"] = "1"
     if _on_android():
         from mobile.app import run
         return run()
