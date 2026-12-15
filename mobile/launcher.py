@@ -64,7 +64,7 @@ def main(argv=None):
     ap.add_argument("--fresh", action="store_true",
                     help="use an empty temporary data folder (shows the first-run tour)")
     ap.add_argument("--no-sim", action="store_true", help="plain resizable window")
-    ap.add_argument("--gl", choices=["default", "angle"], default="default",
+    ap.add_argument("--gl", choices=["default", "sdl2", "angle"], default="default",
                     help="try --gl angle if the window comes up black")
     args = ap.parse_args(argv)
 
@@ -75,8 +75,8 @@ def main(argv=None):
     if args.device not in DEVICES:
         sys.exit(f"Unknown phone '{args.device}'. Run with --list to see the choices.")
 
-    if sys.platform == "win32" and args.gl == "angle":
-        os.environ["KIVY_GL_BACKEND"] = "angle_sdl2"
+    if args.gl != "default":
+        os.environ["KIVY_GL_BACKEND"] = "angle_sdl2" if args.gl == "angle" else "sdl2"
 
     if args.fresh:
         os.environ["OZZIE_DATA_DIR"] = tempfile.mkdtemp(prefix="ozzie-phone-")
