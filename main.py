@@ -1,10 +1,11 @@
-"""Entry point for the Android app (Buildozer needs a file called main.py).
+"""Start the phone app.
 
-On a computer, run the desktop app with:  python badge_maker.py
-To try the phone version on a computer:   python main.py
+On a computer this opens a window shaped like a phone (see mobile/launcher.py for options):
+    python run_phone.py
+On Android this file is what the APK starts (Buildozer needs it to be called main.py).
 """
 
-from mobile.app import run
+from mobile.launcher import main
 
 if __name__ == "__main__":
-    run()
+    main()

@@ -71,6 +71,11 @@ class CropView(Widget):
     def on_touch_down(self, touch):
         if not self.collide_point(*touch.pos):
             return False
+        if getattr(touch, "is_mouse_scrolling", False):        # mouse wheel = zoom
+            f = 1.12 if touch.button == "scrollup" else 1 / 1.12
+            self.art.zoom = max(MIN_ZOOM, min(MAX_ZOOM, self.art.zoom * f))
+            self._changed()
+            return True
         touch.grab(self)
         self._touches[touch.uid] = touch
         self._gesture = None

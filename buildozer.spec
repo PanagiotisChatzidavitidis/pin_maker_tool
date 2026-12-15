@@ -9,8 +9,8 @@ source.dir = .
 source.include_exts = py,png,kv,json
 source.include_patterns = assets/Ozzie.png,assets/icon.png
 # The desktop window code and build scripts are not needed on the phone.
-source.exclude_dirs = badge_pin_maker/ui, scripts, .github, installer, tests, bin, .buildozer
-source.exclude_patterns = badge_maker.py, README.md
+source.exclude_dirs = badge_pin_maker/ui, tools, .github, tests, bin, .buildozer, build, dist
+source.exclude_patterns = run_desktop.py, run_phone.py, README.md
 
 # reportlab is left out on purpose: on the phone the PDF is drawn with Pillow (see
 # badge_pin_maker/project.py), which builds reliably under python-for-android.

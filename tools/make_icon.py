@@ -2,14 +2,14 @@
 """
 Make the app icon from Ozzie, the mascot.
 
-    python scripts/make_icon.py
+    python tools/make_icon.py
 
 It reads Ozzie's picture from the assets/ folder (ozzie.png, Ozzie.png ... any capital
 letters), cuts out a flat background if it has one, and writes
     assets/icon.ico    (Windows: the icon of the .exe and of the windows)
     assets/icon.icns   (macOS: the icon of the .app)
     assets/icon.png    (a 512 px copy)
-scripts/build_exe.py runs this for you before it builds.
+tools/build_exe.py runs this for you before it builds.
 """
 
 import os

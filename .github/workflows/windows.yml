@@ -25,21 +25,21 @@ jobs:
           python -m pip install pyinstaller pillow reportlab tkinterdnd2
 
       - name: Build the app
-        run: python scripts/build_exe.py
+        run: python tools/build_exe.py
 
       - name: Build the installer
         shell: pwsh
         run: |
           choco install innosetup -y --no-progress
           $v = python -c "from badge_pin_maker.version import __version__ as v; print(v)"
-          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DAppVersion=$v" installer\OzziesPinStudio.iss
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DAppVersion=$v" tools\windows_installer.iss
 
       - uses: actions/upload-artifact@v4
         with:
           name: ozzies-pin-studio-windows
           path: |
             dist/*.exe
-            installer/Output/*.exe
+            tools/Output/*.exe
 
       - name: Attach to the release (tags only)
         if: startsWith(github.ref, 'refs/tags/v')
@@ -47,4 +47,4 @@ jobs:
         with:
           files: |
             dist/*.exe
-            installer/Output/*.exe
+            tools/Output/*.exe

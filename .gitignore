@@ -41,7 +41,7 @@ pin_sheet.pdf
 !assets/icon.ico
 !assets/icon.png
 
-# written by scripts/build_exe.py
+# written by tools/build_exe.py
 badge_pin_maker/_build.py
 
 # the phone app build settings are a .spec file we do want to keep
@@ -50,3 +50,4 @@ badge_pin_maker/_build.py
 # Android build output
 .buildozer/
 bin/
+tools/Output/

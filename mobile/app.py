@@ -70,6 +70,15 @@ class Tap(ButtonBehavior, Card):
 class OzzieApp(App):
     title = "Ozzie's Pin Studio"
 
+    @property
+    def user_data_dir(self):
+        """Where projects and settings live. OZZIE_DATA_DIR overrides it (used by --fresh)."""
+        d = os.environ.get("OZZIE_DATA_DIR")
+        if d:
+            os.makedirs(d, exist_ok=True)
+            return d
+        return App.user_data_dir.fget(self)
+
     # ---- start -------------------------------------------------------------------
     def build(self):
         self.settings = self._read_settings()

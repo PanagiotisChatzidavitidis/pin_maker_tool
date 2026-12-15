@@ -19,7 +19,7 @@ jobs:
       - name: Check the shared core runs without any window toolkit
         run: |
           python -m pip install pillow
-          python scripts/check_core_headless.py
+          python tools/check_core_headless.py
 
       - name: Cache Buildozer downloads (SDK, NDK)
         uses: actions/cache@v4

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Make sure the shared core (everything the phone app uses) never needs tkinter.
 
-    python scripts/check_core_headless.py
+    python tools/check_core_headless.py
 """
 
 import importlib

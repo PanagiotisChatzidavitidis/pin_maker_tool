@@ -3,7 +3,7 @@
 Build a standalone app (no Python needed to run it) with PyInstaller.
 
     pip install pyinstaller pillow reportlab tkinterdnd2
-    python scripts/build_exe.py
+    python tools/build_exe.py
 
 Run it on the system you are building for (build on Windows for a Windows .exe,
 on macOS for a .app). The result is in the "dist" folder at the top of the project.
@@ -20,7 +20,7 @@ import os
 import subprocess
 import sys
 
-# The top folder of the project. This file lives one level down, in scripts/.
+# The top folder of the project. This file lives one level down, in tools/.
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ASSETS = os.path.join(ROOT, "assets")
 NAME = "Ozzie's Pin Studio"          # the name of the finished .exe / .app
@@ -63,9 +63,9 @@ def main():
     if os.path.isdir(ASSETS):
         cmd += ["--add-data", f"{ASSETS}{os.pathsep}assets"]
 
-    # badge_maker.py is the small launcher; PyInstaller follows its imports and finds the
+    # run_desktop.py is the small launcher; PyInstaller follows its imports and finds the
     # whole badge_pin_maker package from there.
-    cmd.append(os.path.join(ROOT, "badge_maker.py"))
+    cmd.append(os.path.join(ROOT, "run_desktop.py"))
 
     # Stamp the build date so the About box can show it (the file is removed again afterwards).
     stamp = os.path.join(ROOT, "badge_pin_maker", "_build.py")

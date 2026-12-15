@@ -82,7 +82,7 @@ You need Python 3 with tkinter (it ships with Python; on Linux install it with
 
 ```bash
 pip install -r requirements.txt
-python badge_maker.py
+python run_desktop.py
 ```
 
 `python -m badge_pin_maker` does the same thing.
@@ -113,7 +113,7 @@ To get an app that runs without Python installed:
 
 ```bash
 pip install pyinstaller
-python scripts/build_exe.py
+python tools/build_exe.py
 ```
 
 Build on the system you are building for (Windows for a `.exe`, macOS for a `.app`). The
@@ -123,13 +123,23 @@ from Ozzie's picture.
 ## Project layout
 
 ```
-badge_maker.py            Start the app (a tiny launcher)
-requirements.txt          Python packages the app needs
+README.md                 You are here
+run_desktop.py            START THE PC APP      (python run_desktop.py)
+run_phone.py              TRY THE PHONE APP on a PC in a phone-shaped window
+main.py                   The phone app's door on Android (Buildozer needs this name)
+requirements.txt          Packages for the PC app
+requirements-phone.txt    Packages for trying the phone app on a PC
+buildozer.spec            Settings for building the Android .apk
+
+badge_pin_maker/          The program: the shared core + the PC windows (ui/)
+mobile/                   The phone app (touch screens), built on the same core
 assets/                   Icon and logo images (see assets/README.md)
-scripts/
-  build_exe.py            Packs the app into a single executable with PyInstaller
-  make_icon.py            Makes the app icon (.ico / .icns) from Ozzie's picture
-badge_pin_maker/          The program itself
+tools/                    Build helpers: .exe, Windows installer, icon, checks
+.github/workflows/        The robots that build the .apk and the Windows installer
+```
+
+Inside `badge_pin_maker/`:
+
   constants.py            Fixed numbers: margins, print quality, paper and pin size menus
   paths.py                Finding bundled files, from source or from the built exe
   settings.py             Remembered preferences (a small JSON file in your home folder)
@@ -188,7 +198,8 @@ format), so a project made on one opens on the other. It has projects and pages,
 choices, picking pictures from the gallery, pinch and drag cropping with filters and rings,
 a sheet preview, PDF export with the phone's share sheet, the cosy themes and Ozzie's tour.
 
-- Try it on a computer: `pip install kivy pillow` then `python main.py`
+- Try it on a computer in a phone-shaped window: `pip install -r requirements-phone.txt` then
+  `python run_phone.py` (see "Trying the phone app on a PC" below)
 - Build the APK: push to GitHub and open **Actions → Android APK**. The `.apk` is in the run's
   Artifacts (and on the Release when you push a tag like `v1.0.0`). To build locally on Linux:
   `pip install buildozer` then `buildozer android debug`.
@@ -198,4 +209,20 @@ a sheet preview, PDF export with the phone's share sheet, the cosy themes and Oz
 `OzziesPinStudio-Setup-<version>.exe` installer (PyInstaller + Inno Setup). No Python is needed
 on the PC that installs it. Mac and Linux builds can use the same `scripts/build_exe.py`.
 
-`python scripts/check_core_headless.py` checks that the shared core never needs tkinter.
+`python tools/check_core_headless.py` checks that the shared core never needs tkinter.
+
+### Trying the phone app on a PC
+
+```bash
+pip install -r requirements-phone.txt
+python run_phone.py                  # a Pixel-sized phone
+python run_phone.py --list           # more phones: small, galaxy, big, tablet...
+python run_phone.py --device small   # pretend to be a small phone
+python run_phone.py --landscape      # turn it sideways
+python run_phone.py --fresh          # start like a brand-new user (shows Ozzie's tour)
+python run_phone.py --gl angle       # if the window comes up black (Windows)
+```
+
+The window is the phone's screen, scaled to fit your monitor, and buttons are the same size in
+dp as on the real phone. Mouse click = tap, drag = swipe, mouse wheel on the crop screen = zoom,
+right-click leaves a second finger (red dot) so you can pinch, **Esc = the Back button**.
