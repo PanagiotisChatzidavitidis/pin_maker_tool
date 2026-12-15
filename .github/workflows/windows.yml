@@ -1,0 +1,50 @@
+name: Windows app
+
+# Builds the desktop app as a single .exe and as a proper installer (Setup.exe) with
+# PyInstaller and Inno Setup. No Python is needed on the PC that installs it.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pyinstaller pillow reportlab tkinterdnd2
+
+      - name: Build the app
+        run: python tools/build_exe.py
+
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          $v = python -c "from badge_pin_maker.version import __version__ as v; print(v)"
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DAppVersion=$v" tools\windows_installer.iss
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ozzies-pin-studio-windows
+          path: |
+            dist/*.exe
+            tools/Output/*.exe
+
+      - name: Attach to the release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.exe
+            tools/Output/*.exe

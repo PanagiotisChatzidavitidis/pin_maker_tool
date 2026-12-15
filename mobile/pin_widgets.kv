@@ -1,0 +1,34 @@
+#:import dp kivy.metrics.dp
+
+<Pill>:
+    size_hint_y: None
+    height: dp(44)
+    canvas.before:
+        Color:
+            rgba: self.bg_now
+        RoundedRectangle:
+            pos: self.pos
+            size: self.size
+            radius: [self.height / 2 if self.round else dp(14)]
+        Color:
+            rgba: self.line_now
+        Line:
+            rounded_rectangle: [self.x, self.y, self.width, self.height, self.height / 2 if self.round else dp(14)]
+            width: dp(1.2)
+
+<Card>:
+    canvas.before:
+        Color:
+            rgba: self.bg
+        RoundedRectangle:
+            pos: self.pos
+            size: self.size
+            radius: [self.radius]
+
+<Fill>:
+    canvas.before:
+        Color:
+            rgba: self.bg
+        Rectangle:
+            pos: self.pos
+            size: self.size

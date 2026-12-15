@@ -1,0 +1,79 @@
+name: Android APK
+
+# Builds an installable .apk of the phone app. Download it from the run's "Artifacts" box
+# (or from the Release when you push a tag such as v1.0.0).
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the shared core runs without any window toolkit
+        run: |
+          python -m pip install pillow
+          python tools/check_core_headless.py
+
+      - name: Cache Buildozer downloads (SDK, NDK)
+        uses: actions/cache@v4
+        with:
+          path: |
+            .buildozer/android/platform
+            ~/.buildozer
+          key: buildozer-${{ hashFiles('buildozer.spec') }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install the build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends git zip unzip autoconf automake \
+            libtool pkg-config libffi-dev libltdl-dev zlib1g-dev cmake build-essential
+          python -m pip install --upgrade pip
+          python -m pip install buildozer "cython<3.1" virtualenv
+
+      - name: Build the debug APK
+        # Buildozer always asks for the newest Android build-tools, which is currently a
+        # release candidate that sdkmanager can't install. So: the first try just downloads
+        # the SDK (and stops); then we link the runner's own stable build-tools and platform
+        # into it, tell Buildozer not to update the SDK, and run it again.
+        run: |
+          buildozer -v android debug || true
+          sdk="$HOME/.buildozer/android/platform/android-sdk"
+          stable=$(ls "$ANDROID_HOME/build-tools" | grep -v rc | sort -V | tail -n1)
+          mkdir -p "$sdk/build-tools" "$sdk/platforms"
+          rm -rf "$sdk/build-tools/"*
+          ln -sfn "$ANDROID_HOME/build-tools/$stable" "$sdk/build-tools/$stable"
+          ln -sfn "$ANDROID_HOME/platforms/android-34" "$sdk/platforms/android-34"
+          echo "android.skip_update = True" >> buildozer.spec
+          buildozer -v android debug
+
+      - name: Find the APK
+        id: apk
+        run: echo "path=$(ls bin/*.apk | head -n1)" >> "$GITHUB_OUTPUT"
+
+      - name: Keep the APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ozzies-pin-studio-android
+          path: ${{ steps.apk.outputs.path }}
+
+      - name: Attach to the release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ steps.apk.outputs.path }}
